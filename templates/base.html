@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Helpdesk{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 16px; color: #1b1b1b; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 6px; border-bottom: 1px solid #eee; }
+    .msg { padding: 8px 12px; background: #eef5ff; border-radius: 6px; } .msg.error { background: #fdecec; }
+    .note { background: #fff8e1; } .comment { padding: 8px 0; border-bottom: 1px solid #eee; }
+    form p { margin: 8px 0; } textarea, input[type=text] { width: 100%; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="{% url 'ticket-list' %}">Helpdesk</a></h1>
+    {% if user.is_authenticated %}
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<span>{{ user.username }}</span> <button>Sign out</button></form>
+    {% endif %}
+  </header>
+  {% for message in messages %}<p class="msg {{ message.tags }}">{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{% url 'ticket-create' %}">New ticket</a>
+  · Filter:
+  <a href="?">all</a>
+  {% for value, label in statuses %}· <a href="?status={{ value }}">{{ label|lower }}</a>{% endfor %}
+  {% if is_agent %}· <a href="?mine=1">assigned to me</a>{% endif %}
+</p>
+<table>
+  <tr><th>#</th><th>Title</th><th>Status</th><th>Priority</th>{% if is_agent %}<th>Requester</th><th>Assignee</th>{% endif %}</tr>
+  {% for t in tickets %}
+  <tr>
+    <td>{{ t.pk }}</td><td><a href="{{ t.get_absolute_url }}">{{ t.title }}</a></td>
+    <td>{{ t.get_status_display }}</td><td>{{ t.get_priority_display }}</td>
+    {% if is_agent %}<td>{{ t.requester }}</td><td>{{ t.assignee|default:"-" }}</td>{% endif %}
+  </tr>
+  {% empty %}
+  <tr><td colspan="6">No tickets yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

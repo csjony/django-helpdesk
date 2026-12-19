@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        db: [mysql, sqlite]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: helpdesk
+          MYSQL_USER: helpdesk
+          MYSQL_PASSWORD: helpdesk
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -uroot -proot --silent"
+          --health-interval 3s
+          --health-retries 30
+    env:
+      DB_ENGINE: ${{ matrix.db }}
+      SQLITE_PATH: /tmp/helpdesk.sqlite3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmysqlclient-dev pkg-config
+      - run: pip install -r requirements-dev.txt
+      # The test user creates and drops the test database.
+      - if: matrix.db == 'mysql'
+        run: mysql -h127.0.0.1 -uroot -proot -e "GRANT ALL ON *.* TO 'helpdesk'@'%'; FLUSH PRIVILEGES;"
+      - run: ruff check . && ruff format --check .
+      - name: Migrations are up to date and deploy settings pass
+        run: |
+          export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+          python manage.py makemigrations --check --dry-run
+          python manage.py check --deploy --fail-level WARNING
+      - run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t django-helpdesk .

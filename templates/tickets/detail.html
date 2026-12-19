@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}#{{ ticket.pk }} {{ ticket.title }}{% endblock %}
+{% block content %}
+<h2>#{{ ticket.pk }} {{ ticket.title }}</h2>
+<p>{{ ticket.get_status_display }} · {{ ticket.get_priority_display }} priority · opened by {{ ticket.requester }} · assigned to {{ ticket.assignee|default:"nobody yet" }}</p>
+<p>{{ ticket.description|linebreaksbr }}</p>
+
+{% if update_form %}
+<h3>Update</h3>
+<form method="post" action="{% url 'ticket-update' ticket.pk %}">{% csrf_token %}{{ update_form.as_p }}<button>Save</button></form>
+{% endif %}
+
+<h3>Conversation</h3>
+{% for c in comments %}
+<div class="comment{% if c.internal %} note{% endif %}">
+  <strong>{{ c.author }}</strong> {{ c.created_at|date:"j M Y, H:i" }}{% if c.internal %} · internal note{% endif %}
+  <p>{{ c.body|linebreaksbr }}</p>
+</div>
+{% empty %}<p>No replies yet.</p>{% endfor %}
+
+{% if ticket.status != "closed" %}
+<form method="post" action="{% url 'ticket-comment' ticket.pk %}">{% csrf_token %}
+  {{ comment_form.body }}
+  {% if is_agent %}<p>{{ comment_form.internal }} {{ comment_form.internal.label_tag }}</p>{% endif %}
+  <button>Send</button>
+</form>
+{% endif %}
+{% endblock %}

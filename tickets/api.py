@@ -1,0 +1,106 @@
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
+
+from . import services
+from .models import Comment, Ticket
+from .permissions import visible_comments, visible_tickets
+
+
+class CommentSerializer(serializers.ModelSerializer):
+    author = serializers.CharField(source="author.username", read_only=True)
+
+    class Meta:
+        model = Comment
+        fields = ["id", "author", "body", "internal", "created_at"]
+        read_only_fields = ["id", "author", "created_at"]
+
+
+class TicketSerializer(serializers.ModelSerializer):
+    requester = serializers.CharField(source="requester.username", read_only=True)
+    assignee = serializers.CharField(source="assignee.username", read_only=True, default=None)
+
+    class Meta:
+        model = Ticket
+        fields = [
+            "id",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "requester",
+            "assignee",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "status", "requester", "assignee", "created_at", "updated_at"]
+
+
+class TicketUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Ticket.Status.choices, required=False)
+    priority = serializers.ChoiceField(choices=Ticket.Priority.choices, required=False)
+    assignee = serializers.SlugRelatedField(
+        slug_field="username", queryset=get_user_model().objects.all(), required=False, allow_null=True
+    )
+
+
+def _call(fn, *args, **kwargs):
+    """Turns the service layer's Django errors into API errors."""
+    try:
+        return fn(*args, **kwargs)
+    except DjangoPermissionDenied as e:
+        raise PermissionDenied(str(e) or None) from e
+    except DjangoValidationError as e:
+        raise ValidationError({"detail": e.messages}) from e
+
+
+class TicketViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    serializer_class = TicketSerializer
+
+    def get_queryset(self):
+        qs = visible_tickets(self.request.user)
+        if (s := self.request.query_params.get("status")) in Ticket.Status.values:
+            qs = qs.filter(status=s)
+        return qs
+
+    def perform_create(self, serializer):
+        d = serializer.validated_data
+        serializer.instance = services.open_ticket(
+            self.request.user, title=d["title"], description=d["description"], priority=d.get("priority", 2)
+        )
+
+    def partial_update(self, request, pk=None):
+        ticket = self.get_object()
+        body = TicketUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        d = body.validated_data
+        ticket = _call(
+            services.update_ticket,
+            request.user,
+            ticket,
+            status=d.get("status"),
+            priority=d.get("priority"),
+            assignee=d.get("assignee"),
+            unassign="assignee" in d and d["assignee"] is None,
+        )
+        return Response(TicketSerializer(ticket).data)
+
+    @action(detail=True, methods=["get", "post"])
+    def comments(self, request, pk=None):
+        ticket = self.get_object()
+        if request.method == "GET":
+            return Response(CommentSerializer(visible_comments(request.user, ticket), many=True).data)
+        body = CommentSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        comment = _call(
+            services.add_comment,
+            request.user,
+            ticket,
+            body=body.validated_data["body"],
+            internal=body.validated_data.get("internal", False),
+        )
+        return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
