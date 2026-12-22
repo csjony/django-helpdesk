@@ -4,23 +4,59 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Helpdesk{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fd4'/%3E%3Cpath d='M9 18v-3a7 7 0 0 1 14 0v3M9 18h3v5H9zM20 18h3v5h-3z' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E">
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 16px; color: #1b1b1b; }
-    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; margin-bottom: 16px; }
-    table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 6px; border-bottom: 1px solid #eee; }
-    .msg { padding: 8px 12px; background: #eef5ff; border-radius: 6px; } .msg.error { background: #fdecec; }
-    .note { background: #fff8e1; } .comment { padding: 8px 0; border-bottom: 1px solid #eee; }
-    form p { margin: 8px 0; } textarea, input[type=text] { width: 100%; }
+    :root { --bg: #f6f5fb; --panel: #fff; --line: #e5e2f0; --text: #1c1830; --muted: #6b6684; --brand: #5b3fd4; --soft: #efebff; }
+    * { box-sizing: border-box; }
+    body { font: 15px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+    a { color: var(--brand); text-decoration: none; } a:hover { text-decoration: underline; }
+    .demo-banner { background: #1c1830; color: #d6d1ee; font-size: 13px; padding: 8px 20px; }
+    .demo-banner a { color: #b9a8ff; }
+    header.top { background: var(--panel); border-bottom: 1px solid var(--line); }
+    header.top .in { max-width: 1040px; margin: 0 auto; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; color: var(--text); }
+    .brand .mark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--brand); color: #fff; font-size: 15px; }
+    header form { display: flex; gap: 10px; align-items: center; margin: 0; color: var(--muted); font-size: 14px; }
+    main { max-width: 1040px; margin: 0 auto; padding: 22px 20px 40px; }
+    h2 { margin: 0 0 12px; font-size: 22px; } h3 { margin: 22px 0 10px; font-size: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+    table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    td, th { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); background: #faf9fe; }
+    tr:last-child td { border-bottom: 0; }
+    .badge { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 999px; background: var(--soft); color: var(--brand); white-space: nowrap; }
+    .badge.open { background: #e8f1ff; color: #1d5fd1; } .badge.in_progress { background: #fff3d6; color: #9a6400; }
+    .badge.waiting { background: #f3e8ff; color: #7a3fc4; } .badge.resolved { background: #e3f6ec; color: #13774a; }
+    .badge.closed { background: #eeeeee; color: #555; }
+    .prio-4 { color: #c0262d; font-weight: 600; } .prio-3 { color: #b45309; }
+    .msg { padding: 10px 14px; background: #eef5ff; border-radius: 8px; } .msg.error { background: #fdecec; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; font-size: 14px; }
+    .toolbar .button { margin-right: 8px; }
+    .meta { color: var(--muted); font-size: 14px; }
+    .comment { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; }
+    .comment.note { background: #fff8e1; border-color: #f2df9a; }
+    .comment p { margin: 6px 0 0; }
+    form p { margin: 10px 0; } label { font-size: 13px; color: var(--muted); }
+    input[type=text], input[type=password], input:not([type]), textarea, select { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    textarea { min-height: 110px; }
+    button, .button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 14px; color: var(--text); display: inline-block; }
+    button.primary, .button.primary { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+    .narrow { max-width: 420px; margin: 40px auto; }
+    .stack { display: grid; gap: 8px; }
+    .or { text-align: center; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 14px 0 4px; }
   </style>
 </head>
 <body>
-  <header>
-    <h1><a href="{% url 'ticket-list' %}">Helpdesk</a></h1>
+  {% if demo_users %}<div class="demo-banner">Live demo of <a href="https://github.com/csjony/django-helpdesk">Helpdesk</a> (Django). Made-up people and tickets, reset each time the server starts.</div>{% endif %}
+  <header class="top"><div class="in">
+    <a class="brand" href="{% url 'ticket-list' %}"><span class="mark">H</span> Helpdesk</a>
     {% if user.is_authenticated %}
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<span>{{ user.username }}</span> <button>Sign out</button></form>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<span>{{ user.get_full_name|default:user.username }}</span> <button>Sign out</button></form>
     {% endif %}
-  </header>
+  </div></header>
+  <main>
   {% for message in messages %}<p class="msg {{ message.tags }}">{{ message }}</p>{% endfor %}
   {% block content %}{% endblock %}
+  </main>
 </body>
 </html>

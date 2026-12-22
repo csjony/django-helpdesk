@@ -1,5 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>New ticket</h2>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Create ticket</button></form>
+<form class="card" method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">Create ticket</button></form>
 {% endblock %}

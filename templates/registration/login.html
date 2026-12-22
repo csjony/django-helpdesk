@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Sign in{% endblock %}
 {% block content %}
-<h2>Sign in</h2>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Sign in</button></form>
+<div class="card narrow">
+  <h2>Sign in</h2>
+  {% if demo_users %}
+  <p class="meta">Pick a demo person: customers see only their own tickets, agents see everyone's and can add internal notes.</p>
+  <div class="stack">
+    {% for key, u in demo_users.items %}
+    <form method="post" action="{% url 'demo-sign-in' key %}">{% csrf_token %}<button class="{% if forloop.first %}primary {% endif %}" style="width:100%">Sign in as {{ u.label }}</button></form>
+    {% endfor %}
+  </div>
+  <div class="or">or with a password</div>
+  {% endif %}
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button{% if not demo_users %} class="primary"{% endif %}>Sign in</button></form>
+</div>
 {% endblock %}

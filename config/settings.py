@@ -19,6 +19,13 @@ DEBUG = env("DJANGO_DEBUG", "false").lower() == "true"
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key" if DEBUG else None)
 ALLOWED_HOSTS = [h for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 CSRF_TRUSTED_ORIGINS = [o for o in env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
+# Render sets RENDER_EXTERNAL_HOSTNAME to the service's public host name.
+if render_host := env("RENDER_EXTERNAL_HOSTNAME", ""):
+    ALLOWED_HOSTS.append(render_host)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{render_host}")
+
+# The public demo: made-up data reloaded at start, one-click sign-in (tickets/demo.py).
+HELPDESK_DEMO = env("HELPDESK_DEMO", "false").lower() == "true"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -54,6 +61,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "tickets.context.demo",
             ],
         },
     },

@@ -16,4 +16,5 @@ COPY --chown=app:app . .
 RUN DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput
 USER app
 EXPOSE 8000
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py setup_roles && gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 3 --access-logfile -"]
+# Migrates, loads the demo data when HELPDESK_DEMO=true, then serves on $PORT (Render) or 8000.
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py setup_roles && if [ \"$HELPDESK_DEMO\" = true ]; then python manage.py seed_demo; fi && exec gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-3} --access-logfile -"]

@@ -4,6 +4,20 @@ A support desk web app in Django, on MySQL. People open tickets and talk with su
 
 > Portfolio project, built with AI-assisted engineering.
 
+## Demo
+
+**[See it working](https://csjony.github.io/django-helpdesk/)**: screenshots taken by CI from the running app, as a customer and as an agent.
+
+![An agent's view of all tickets](https://csjony.github.io/django-helpdesk/shots/agent.png)
+
+The public demo runs with `HELPDESK_DEMO=true`: made-up customers and tickets are loaded at every start (on SQLite, on a free server whose disk resets), and the sign-in page offers one-click sign-in as Maria, a customer, or Sam, an agent. Without that flag none of this exists.
+
+```bash
+docker build -t helpdesk .
+docker run -p 8000:8000 -e HELPDESK_DEMO=true -e DB_ENGINE=sqlite -e DJANGO_SSL_REDIRECT=false \
+  -e DJANGO_SECRET_KEY=$(openssl rand -hex 32) -e DJANGO_ALLOWED_HOSTS=localhost helpdesk
+```
+
 ## What it shows
 
 - **Roles.** Requesters see only their own tickets. Agents (the `agents` group) see everything, assign, change status and priority, and add internal notes that requesters never see. Someone else's ticket answers 404, so ticket numbers don't reveal what exists.
@@ -11,7 +25,7 @@ A support desk web app in Django, on MySQL. People open tickets and talk with su
 - **One service layer.** `tickets/services.py` holds every change, with row locks (`select_for_update`) so two agents updating the same ticket don't trample each other. The HTML views and the API both call it.
 - **CSRF protection, tested.** Every form carries Django's CSRF token, and the API uses session auth, which enforces CSRF on writes. Tests send posts without a token and check they're refused.
 - **Production settings.** Configuration from environment variables, secure and HttpOnly cookies, HSTS, HTTPS redirect behind a proxy, `X-Frame-Options: DENY`, and `manage.py check --deploy` run in CI.
-- **MySQL and SQLite.** MySQL 8.4 with utf8mb4 and strict mode in production; SQLite for a quick local run. CI runs the 20 tests on both.
+- **MySQL and SQLite.** MySQL 8.4 with utf8mb4 and strict mode in production; SQLite for a quick local run. CI runs the 23 tests on both.
 - **Tooling.** pytest with pytest-django, Ruff for lint and format, a Docker image served by Gunicorn, and Compose for MySQL plus the app.
 
 ## Run it

@@ -1,18 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
-<p><a href="{% url 'ticket-create' %}">New ticket</a>
-  · Filter:
+<h2>{% if is_agent %}All tickets{% else %}My tickets{% endif %}</h2>
+<div class="toolbar">
+  <a class="button primary" href="{% url 'ticket-create' %}">New ticket</a>
+  <span class="meta">Filter:</span>
   <a href="?">all</a>
   {% for value, label in statuses %}· <a href="?status={{ value }}">{{ label|lower }}</a>{% endfor %}
   {% if is_agent %}· <a href="?mine=1">assigned to me</a>{% endif %}
-</p>
+</div>
 <table>
   <tr><th>#</th><th>Title</th><th>Status</th><th>Priority</th>{% if is_agent %}<th>Requester</th><th>Assignee</th>{% endif %}</tr>
   {% for t in tickets %}
   <tr>
-    <td>{{ t.pk }}</td><td><a href="{{ t.get_absolute_url }}">{{ t.title }}</a></td>
-    <td>{{ t.get_status_display }}</td><td>{{ t.get_priority_display }}</td>
-    {% if is_agent %}<td>{{ t.requester }}</td><td>{{ t.assignee|default:"-" }}</td>{% endif %}
+    <td class="meta">{{ t.pk }}</td><td><a href="{{ t.get_absolute_url }}">{{ t.title }}</a></td>
+    <td><span class="badge {{ t.status }}">{{ t.get_status_display }}</span></td><td class="prio-{{ t.priority }}">{{ t.get_priority_display }}</td>
+    {% if is_agent %}<td>{{ t.requester.get_full_name|default:t.requester }}</td><td>{{ t.assignee.get_full_name|default:t.assignee|default:"-" }}</td>{% endif %}
   </tr>
   {% empty %}
   <tr><td colspan="6">No tickets yet.</td></tr>

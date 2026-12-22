@@ -1,10 +1,14 @@
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from . import services
+from . import demo, services
 from .forms import CommentForm, TicketForm, TicketUpdateForm
 from .models import Ticket
 from .permissions import is_agent, visible_comments, visible_tickets
@@ -96,3 +100,13 @@ def ticket_update(request, pk: int):
     else:
         messages.error(request, "Please check the fields.")
     return redirect(ticket)
+
+
+@require_POST
+def demo_sign_in(request, who: str):
+    """One-click sign-in as a demo person. Exists only on the public demo."""
+    if not settings.HELPDESK_DEMO or who not in demo.DEMO_USERS:
+        raise Http404
+    user = get_object_or_404(User, username=demo.DEMO_USERS[who]["username"])
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return redirect("ticket-list")
