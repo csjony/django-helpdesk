@@ -27,7 +27,7 @@ jobs:
           docker run -d --name app -p 8000:10000 -e PORT=10000 -e WEB_CONCURRENCY=2 -e HELPDESK_DEMO=true -e DB_ENGINE=sqlite \
             -e DJANGO_SSL_REDIRECT=false -e DJANGO_SECRET_KEY=$(openssl rand -hex 32) -e DJANGO_ALLOWED_HOSTS=localhost helpdesk:demo
           for i in $(seq 1 30); do curl -fs -o /dev/null localhost:8000/healthz && break; sleep 2; done
-          curl -fsS localhost:8000/login/ | grep "Sign in as Maria"
+          curl -fsS localhost:8000/login/ | grep "Maria Lopez"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
