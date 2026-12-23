@@ -1,8 +1,49 @@
-# django-helpdesk
+<div align="center">
 
-A support desk in Django, on MySQL. Customers open tickets, find help articles while they write and rate the answer; agents work queues sorted by deadline, answer with saved replies, leave internal notes and see how the team is doing. Every ticket has a first-reply and a resolution deadline from its priority, and the clock stops while support waits on the customer. There's a server-rendered site and a REST API that share the same rules.
+# Helpdesk
 
-> Portfolio project, built with AI-assisted engineering.
+**A support desk in Django and MySQL: SLA clocks that pause while waiting on the customer, agent queues, saved replies, help articles and reports.**
+
+<p><a href="https://helpdesk-demo-eykj.onrender.com/"><img alt="Live app" src="https://img.shields.io/badge/Live%20app-open-0f766e?style=for-the-badge"></a>
+<a href="https://csjony.github.io/django-helpdesk/"><img alt="Demo site" src="https://img.shields.io/badge/Demo%20site-see%20it%20run-1e293b?style=for-the-badge"></a></p>
+
+<p><a href="https://github.com/csjony/django-helpdesk/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/csjony/django-helpdesk/actions/workflows/ci.yml/badge.svg"></a>
+<a href="https://github.com/csjony/django-helpdesk/actions/workflows/pages.yml"><img alt="Demo site build" src="https://github.com/csjony/django-helpdesk/actions/workflows/pages.yml/badge.svg"></a><br>
+<img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white">
+<img alt="Django 6.1" src="https://img.shields.io/badge/Django%206.1-092E20?style=flat-square&logo=django&logoColor=white">
+<img alt="Django REST framework" src="https://img.shields.io/badge/Django%20REST%20framework-A30000?style=flat-square">
+<img alt="MySQL" src="https://img.shields.io/badge/MySQL-4479A1?style=flat-square&logo=mysql&logoColor=white">
+<img alt="pytest" src="https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white">
+<img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white">
+<img alt="license MIT" src="https://img.shields.io/badge/license%20MIT-64748b?style=flat-square"></p>
+
+</div>
+
+> Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
+
+![Helpdesk walkthrough: dashboard, queue, a ticket, a new ticket with help articles, rating and reports](docs/walkthrough.gif)
+
+The live app runs on a free server that sleeps when idle, so the first visit can take about a minute; the data is made up and resets when it restarts. The demo site opens instantly: screenshots CI takes of the running app on every push.
+
+## For reviewers
+
+**What it shows, in 30 seconds**
+
+- Business rules in a service layer, not in views: SLA deadlines per priority, a clock that stops while support waits on the customer, and least-busy assignment.
+- Permissions in one module: customers only ever see their own tickets, and internal notes never reach them, in the site and the API alike.
+- Server-rendered Django pages and a DRF API sharing the same rules.
+- Tests for services, views, permissions and the API.
+
+**Code worth reading**
+
+| File | Why |
+| --- | --- |
+| [`tickets/services.py`](tickets/services.py) | Opening, replying, updating and rating tickets, with the audit trail |
+| [`tickets/models.py`](tickets/models.py#L141) | SLA state: deadlines per priority and the paused clock |
+| [`tickets/permissions.py`](tickets/permissions.py) | Who can see which tickets and comments |
+| [`tickets/api.py`](tickets/api.py) | The REST API on the same rules |
+| [`tickets/reports.py`](tickets/reports.py) | Team reports computed with the ORM |
+| [`tickets/tests/test_services.py`](tickets/tests/test_services.py) | Tests for the rules above |
 
 ## Demo
 
