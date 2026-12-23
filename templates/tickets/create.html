@@ -1,5 +1,36 @@
-{% extends "base.html" %}
+{% extends layout %}
+{% block title %}New ticket{% endblock %}
 {% block content %}
-<h2>New ticket</h2>
-<form class="card" method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">Create ticket</button></form>
+<div class="head"><div><h1>Open a ticket</h1><p>Tell us what's going on. You'll get a reply here, and normal tickets get a first answer within 8 hours.</p></div></div>
+<div class="grid2">
+  <form class="card" method="post">{% csrf_token %}
+    {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+    <button class="primary">Open ticket</button>
+  </form>
+  <div class="card" id="suggest-card">
+    <h2>Answers that might help</h2>
+    <p class="muted small" id="suggest-hint">Start typing your subject and we'll look for help articles about it.</p>
+    <div id="suggestions"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const title = document.getElementById('id_title');
+  const out = document.getElementById('suggestions');
+  const hint = document.getElementById('suggest-hint');
+  let timer;
+  const run = async () => {
+    const q = `${title.value} ${document.getElementById('id_description').value}`.trim();
+    if (q.length < 4) { out.innerHTML = ''; hint.hidden = false; return; }
+    const r = await fetch(`{% url 'help-suggest' %}?q=${encodeURIComponent(q)}`).then((x) => x.json());
+    hint.hidden = r.articles.length > 0;
+    hint.textContent = r.articles.length ? '' : 'No articles match yet. Go ahead and open the ticket.';
+    out.innerHTML = r.articles.map((a) => `<div style="margin:10px 0"><a href="${a.url}" target="_blank" rel="noopener"><b></b></a><div class="muted small"></div></div>`).join('');
+    out.querySelectorAll('b').forEach((b, i) => (b.textContent = r.articles[i].title));
+    out.querySelectorAll('.muted').forEach((m, i) => (m.textContent = r.articles[i].category));
+  };
+  ['input'].forEach((ev) => { title.addEventListener(ev, () => { clearTimeout(timer); timer = setTimeout(run, 250); }); document.getElementById('id_description').addEventListener(ev, () => { clearTimeout(timer); timer = setTimeout(run, 400); }); });
+  run();
+})();
+</script>
 {% endblock %}

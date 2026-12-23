@@ -1,0 +1,41 @@
+{% extends layout %}{% load helpdesk %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Reports</h1><p>Tickets opened in the last {{ r.days }} days: how fast we answered, whether we met our targets, and how customers felt.</p></div><span class="grow"></span>
+  <div class="tabs"><a href="?days=7" class="{% if r.days == 7 %}on{% endif %}">7 days</a><a href="?days=30" class="{% if r.days == 30 %}on{% endif %}">30 days</a><a href="?days=90" class="{% if r.days == 90 %}on{% endif %}">90 days</a></div>
+</div>
+<div class="kpis">
+  <div class="card kpi"><div class="l">Tickets</div><div class="v">{{ r.created }}</div><div class="s">{{ r.solved }} solved, median {{ r.resolution_median|hours }} to solve</div></div>
+  <div class="card kpi"><div class="l">First reply on time</div><div class="v {% if r.reply_met >= 90 %}ok{% elif r.reply_met >= 75 %}warn{% else %}bad{% endif %}">{% if r.reply_met is not None %}{{ r.reply_met }}%{% else %}–{% endif %}</div><div class="s">target: 90% within the service level</div></div>
+  <div class="card kpi"><div class="l">Solved on time</div><div class="v {% if r.fixed_met >= 90 %}ok{% elif r.fixed_met >= 75 %}warn{% else %}bad{% endif %}">{% if r.fixed_met is not None %}{{ r.fixed_met }}%{% else %}–{% endif %}</div><div class="s">of solved tickets</div></div>
+  <div class="card kpi"><div class="l">Customer satisfaction</div><div class="v ok">{% if r.csat is not None %}{{ r.csat }}%{% else %}–{% endif %}</div><div class="s">rated 4 or 5 stars, from {{ r.rated }} ratings</div></div>
+</div>
+<div class="grid2">
+  <div class="card">
+    <h2>First reply by priority</h2>
+    <table><thead><tr><th>Priority</th><th>Target</th><th>Median</th><th>On time</th><th>Tickets</th></tr></thead><tbody>
+    {% for p in r.by_priority %}<tr><td><span class="prio p{% if p.label == 'Urgent' %}4{% elif p.label == 'High' %}3{% elif p.label == 'Normal' %}2{% else %}1{% endif %}"><i></i>{{ p.label }}</span></td><td>{{ p.target }}h</td><td>{{ p.median|hours }}</td>
+      <td style="width:34%">{% if p.met is not None %}<div class="hbar" style="grid-template-columns:1fr 44px;margin:0"><div class="track {% if p.met >= 90 %}ok{% elif p.met >= 75 %}warn{% endif %}"><span style="width:{{ p.met }}%"></span></div><b>{{ p.met }}%</b></div>{% else %}–{% endif %}</td><td>{{ p.count }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="card">
+    <h2>Ratings</h2>
+    {% for s in r.stars %}<div class="hbar" style="grid-template-columns:60px 1fr 44px"><span class="shown-stars">{% for i in "12345"|make_list %}{% if forloop.counter <= s.stars %}★{% endif %}{% endfor %}</span><div class="track {% if s.stars >= 4 %}ok{% elif s.stars <= 2 %}warn{% endif %}"><span style="width:{{ s.pct }}%"></span></div><b>{{ s.count }}</b></div>{% endfor %}
+    {% for t in r.comments %}<p class="small" style="margin:10px 0 0">“{{ t.rating_comment }}” <span class="muted">· {{ t.requester|name }}, <a href="{{ t.get_absolute_url }}">#{{ t.pk }}</a></span></p>{% endfor %}
+  </div>
+</div>
+<div class="grid2">
+  <div class="card">
+    <h2>Agents</h2>
+    <table><thead><tr><th>Agent</th><th>Assigned</th><th>Solved</th><th>Open now</th><th>First reply</th><th>Happy</th></tr></thead><tbody>
+    {% for a in r.agents %}<tr><td><span class="who"><span class="avatar">{{ a.agent|initials }}</span>{{ a.agent|name }}</span></td><td>{{ a.assigned }}</td><td>{{ a.solved }}</td><td>{{ a.open }}</td><td>{{ a.first_reply|hours }}</td><td>{% if a.csat is not None %}{{ a.csat }}%{% else %}–{% endif %}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="card">
+    <h2>By topic</h2>
+    {% for c in r.categories %}<div class="hbar"><span>{{ c.name }}</span><div class="track"><span style="width:{{ c.pct }}%"></span></div><b>{{ c.count }}</b></div>{% endfor %}
+    <h2 style="margin-top:16px">By channel</h2>
+    <p class="muted" style="margin:0">{% for name, n in r.channels %}{{ name }}: {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  </div>
+</div>
+{% endblock %}

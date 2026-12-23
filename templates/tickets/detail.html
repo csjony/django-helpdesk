@@ -1,28 +1,104 @@
-{% extends "base.html" %}
+{% extends layout %}{% load helpdesk %}
 {% block title %}#{{ ticket.pk }} {{ ticket.title }}{% endblock %}
 {% block content %}
-<h2>#{{ ticket.pk }} {{ ticket.title }}</h2>
-<p class="meta"><span class="badge {{ ticket.status }}">{{ ticket.get_status_display }}</span> · <span class="prio-{{ ticket.priority }}">{{ ticket.get_priority_display }} priority</span> · opened by {{ ticket.requester.get_full_name|default:ticket.requester }} · assigned to {{ ticket.assignee.get_full_name|default:ticket.assignee|default:"nobody yet" }}</p>
-<div class="card"><p style="margin:0">{{ ticket.description|linebreaksbr }}</p></div>
+<div class="head"><div>
+  <div class="muted small">{% if is_agent %}<a href="{% url 'ticket-list' %}?view=open">All open</a> / {% else %}<a href="{% url 'home' %}">My tickets</a> / {% endif %}#{{ ticket.pk }}</div>
+  <h1>{{ ticket.title }}</h1>
+  <p><span class="badge {{ ticket.status }}">{{ ticket.get_status_display }}</span> · <span class="prio p{{ ticket.priority }}"><i></i>{{ ticket.get_priority_display }} priority</span>{% if ticket.category %} · <span class="cat"><i style="background:{{ ticket.category.colour }}"></i>{{ ticket.category.name }}</span>{% endif %} · opened {{ ticket.created_at|ago }}{% if is_agent %} {% sla_badge ticket %}{% endif %}</p>
+</div></div>
 
-{% if update_form %}
-<h3>Update</h3>
-<form class="card" method="post" action="{% url 'ticket-update' ticket.pk %}">{% csrf_token %}{{ update_form.as_p }}<button class="primary">Save</button></form>
-{% endif %}
+<div class="{% if is_agent %}grid-detail{% endif %}">
+  <div style="display:grid;gap:16px;min-width:0">
+    {% if not is_agent and ticket.status == 'resolved' or not is_agent and ticket.status == 'closed' %}
+      {% if ticket.rating %}
+      <div class="card"><b>You rated this answer <span class="shown-stars">{% for i in "12345"|make_list %}{% if forloop.counter <= ticket.rating %}★{% endif %}{% endfor %}</span></b>{% if ticket.rating_comment %}<p class="muted" style="margin:6px 0 0">“{{ ticket.rating_comment }}”</p>{% endif %}</div>
+      {% else %}
+      <form class="card" method="post" action="{% url 'ticket-rate' ticket.pk %}">{% csrf_token %}
+        <h2>How did we do?</h2>
+        <p class="muted" style="margin:-4px 0 8px">Your rating goes to the team that helped you.</p>
+        <div class="stars">{% for i in "54321"|make_list %}<input type="radio" name="rating" id="star{{ i }}" value="{{ i }}" required><label for="star{{ i }}" title="{{ i }} star{{ i|pluralize }}">★</label>{% endfor %}</div>
+        <div class="field" style="margin-top:8px"><input type="text" name="comment" maxlength="500" placeholder="Anything we could do better? (optional)"></div>
+        <button class="primary">Send rating</button>
+      </form>
+      {% endif %}
+    {% endif %}
 
-<h3>Conversation</h3>
-{% for c in comments %}
-<div class="comment{% if c.internal %} note{% endif %}">
-  <strong>{{ c.author.get_full_name|default:c.author }}</strong> <span class="meta">{{ c.created_at|date:"j M Y, H:i" }}</span>{% if c.internal %} · internal note{% endif %}
-  <p>{{ c.body|linebreaksbr }}</p>
+    <div class="thread">
+      <div class="msgbox"><div class="hd"><span class="avatar">{{ ticket.requester|initials }}</span><b>{{ ticket.requester|name }}</b><span class="muted small">via {{ ticket.get_channel_display|lower }}</span><span class="when" title="{{ ticket.created_at }}">{{ ticket.created_at|date:"j M, H:i" }}</span></div><p>{{ ticket.description }}</p></div>
+      {% for item in timeline %}
+        {% if item.kind == 'comment' %}{% with c=item.c %}
+        <div class="msgbox {% if c.internal %}note{% elif c.author != ticket.requester %}agent{% endif %}"><div class="hd"><span class="avatar">{{ c.author|initials }}</span><b>{{ c.author|name }}</b>{% if c.internal %}<span class="badge" style="background:#fff0c2;color:#8a6200">Internal note</span>{% elif c.author != ticket.requester %}<span class="muted small">Support</span>{% endif %}<span class="when" title="{{ c.created_at }}">{{ c.created_at|date:"j M, H:i" }}</span></div><p>{{ c.body }}</p></div>
+        {% endwith %}{% else %}
+        <div class="event">{{ item.e.message }} · {{ item.e.created_at|date:"j M, H:i" }}</div>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    {% if articles %}<div class="suggest"><b>These might help while you wait</b>{% for a in articles %}<a href="{{ a.get_absolute_url }}">{{ a.title }}</a>{% endfor %}</div>{% endif %}
+
+    {% if ticket.status != "closed" %}
+    <form class="card composer" id="composer" method="post" action="{% url 'ticket-comment' ticket.pk %}">{% csrf_token %}
+      {% if is_agent %}
+      <div class="row"><div class="seg" role="group" aria-label="Kind of message"><button type="button" class="on" data-mode="reply">Reply to {{ ticket.requester.first_name|default:"requester" }}</button><button type="button" data-mode="note">Internal note</button></div><span class="grow"></span>
+        {% if macros %}<select id="macro" aria-label="Saved reply"><option value="">Saved replies…</option>{% for m in macros %}<option value="{{ m.pk }}" data-body="{{ m.body }}" data-status="{{ m.set_status }}">{{ m.title }}</option>{% endfor %}</select>{% endif %}
+      </div>
+      <input type="checkbox" name="internal" id="internal" hidden>
+      {% endif %}
+      <textarea name="body" id="body" required placeholder="{% if is_agent %}Write a reply…{% else %}Add more detail or reply to support…{% endif %}"></textarea>
+      <div class="row">
+        {% if is_agent %}<label for="set_status" style="margin:0;font-weight:500" class="muted">and set the status to</label><select name="set_status" id="set_status" style="width:auto"><option value="">keep it</option><option value="in_progress">In progress</option><option value="waiting">Waiting on requester</option><option value="resolved">Resolved</option></select>{% endif %}
+        <span class="grow"></span><button class="primary" id="send">{% if is_agent %}Send reply{% else %}Send{% endif %}</button>
+      </div>
+    </form>
+    {% else %}<div class="card muted">This ticket is closed. <a href="{% url 'ticket-create' %}">Open a new one</a> if you need more help.</div>{% endif %}
+  </div>
+
+  {% if is_agent %}
+  <aside style="display:grid;gap:14px">
+    <form class="card props side-card" method="post" action="{% url 'ticket-update' ticket.pk %}">{% csrf_token %}
+      <h3>Ticket</h3>
+      {% for f in update_form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+      <button class="primary" style="width:100%">Save changes</button>
+    </form>
+    <div class="card side-card">
+      <h3>Service level</h3>
+      <div class="timer"><span>First reply by {{ ticket.first_response_due|date:"j M, H:i" }}</span>{% if ticket.first_response_at %}<span class="sla {% if ticket.first_response_met %}ok{% else %}breached{% endif %}">{% if ticket.first_response_met %}Met{% else %}Late{% endif %}</span>{% else %}<span></span>{% endif %}</div>
+      <div class="timer"><span>Resolved by {{ ticket.resolution_due|date:"j M, H:i" }}</span>{% if ticket.resolved_at %}<span class="sla {% if ticket.resolution_met %}ok{% else %}breached{% endif %}">{% if ticket.resolution_met %}Met{% else %}Late{% endif %}</span>{% else %}<span></span>{% endif %}</div>
+      <p class="muted small" style="margin:6px 0 0">{{ ticket.get_priority_display }} tickets get a first reply within {% if ticket.priority == 4 %}1 hour and a fix within 8{% elif ticket.priority == 3 %}4 hours and a fix within 24{% elif ticket.priority == 2 %}8 hours and a fix within 48{% else %}24 hours and a fix within 120{% endif %}. The clock stops while we wait for the requester.</p>
+    </div>
+    <div class="card side-card">
+      <h3>Requester</h3>
+      <div class="who"><span class="avatar">{{ ticket.requester|initials }}</span><div><b>{{ ticket.requester|name }}</b><div class="muted small">{{ ticket.requester.email|default:"" }}</div></div></div>
+      <p class="muted small" style="margin:8px 0">{{ requester_stats.total }} ticket{{ requester_stats.total|pluralize }}{% if requester_stats.ratings %} · rates us {{ requester_stats.ratings|avg }} of 5{% endif %}</p>
+      {% for o in others %}<div class="small" style="margin:4px 0"><a href="{{ o.get_absolute_url }}">#{{ o.pk }} {{ o.title|truncatechars:40 }}</a> <span class="badge {{ o.status }}">{{ o.get_status_display }}</span></div>{% endfor %}
+    </div>
+  </aside>
+  {% endif %}
 </div>
-{% empty %}<p>No replies yet.</p>{% endfor %}
-
-{% if ticket.status != "closed" %}
-<form method="post" action="{% url 'ticket-comment' ticket.pk %}">{% csrf_token %}
-  {{ comment_form.body }}
-  {% if is_agent %}<p>{{ comment_form.internal }} {{ comment_form.internal.label_tag }}</p>{% endif %}
-  <button class="primary">Send</button>
-</form>
+{% if is_agent and ticket.status != "closed" %}
+<script>
+(() => {
+  const form = document.getElementById('composer');
+  const internal = document.getElementById('internal');
+  const send = document.getElementById('send');
+  const body = document.getElementById('body');
+  form.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+    const note = b.dataset.mode === 'note';
+    form.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    internal.checked = note;
+    form.classList.toggle('note-mode', note);
+    send.textContent = note ? 'Add note' : 'Send reply';
+    body.placeholder = note ? 'Only agents see internal notes…' : 'Write a reply…';
+  }));
+  const macro = document.getElementById('macro');
+  macro?.addEventListener('change', () => {
+    const o = macro.selectedOptions[0];
+    if (!o.value) return;
+    body.value = o.dataset.body.replaceAll('{name}', '{{ ticket.requester.first_name|default:"there"|escapejs }}');
+    if (o.dataset.status) document.getElementById('set_status').value = o.dataset.status;
+    body.focus();
+  });
+})();
+</script>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,39 @@
+{% load helpdesk %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Helpdesk{% endblock %} · Helpdesk</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fd4'/%3E%3Cpath d='M9 18v-3a7 7 0 0 1 14 0v3M9 18h3v5H9zM20 18h3v5h-3z' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+  <style>{% include "app.css" %}</style>
+</head>
+<body class="{% if demo_users %}demo{% endif %}">
+  {% if demo_users %}<div class="demo-banner">Public demo: Lumen Notes, its customers and its support team are made up. Sign in as anyone; the data resets when the server restarts. <a href="https://github.com/csjony/django-helpdesk">Source on GitHub</a></div>{% endif %}
+  <div class="shell">
+    <aside class="side">
+      <a class="brand" href="{% url 'home' %}"><span class="mark">H</span><span>Helpdesk<small>Lumen Notes support</small></span></a>
+      <nav>
+        <a href="{% url 'home' %}" class="{% if page == 'home' %}on{% endif %}">Dashboard</a>
+        <a href="{% url 'reports' %}" class="{% if page == 'reports' %}on{% endif %}">Reports</a>
+        <a href="{% url 'help' %}" class="{% if page == 'help' %}on{% endif %}">Help centre</a>
+        <div class="label">Queues</div>
+        <a href="{% url 'ticket-list' %}?view=mine" class="{% if view == 'mine' %}on{% endif %}">My tickets <span class="n">{{ queues.mine }}</span></a>
+        <a href="{% url 'ticket-list' %}?view=attention" class="{% if view == 'attention' %}on{% endif %}">Needs attention <span class="n {% if queues.attention %}hot{% endif %}">{{ queues.attention }}</span></a>
+        <a href="{% url 'ticket-list' %}?view=unassigned" class="{% if view == 'unassigned' %}on{% endif %}">Unassigned <span class="n">{{ queues.unassigned }}</span></a>
+        <a href="{% url 'ticket-list' %}?view=waiting" class="{% if view == 'waiting' %}on{% endif %}">Waiting on requester <span class="n">{{ queues.waiting }}</span></a>
+        <a href="{% url 'ticket-list' %}?view=open" class="{% if view == 'open' %}on{% endif %}">All open <span class="n">{{ queues.open }}</span></a>
+        <a href="{% url 'ticket-list' %}?view=solved" class="{% if view == 'solved' %}on{% endif %}">Solved</a>
+      </nav>
+      <div class="me">
+        <span class="avatar">{{ user|initials }}</span>
+        <div><b>{{ user|name }}</b><small>Support agent</small></div>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button title="Sign out" aria-label="Sign out">⏻</button></form>
+      </div>
+    </aside>
+    <div class="content">
+      {% for message in messages %}<p class="msg {{ message.tags }}">{{ message }}</p>{% endfor %}
+      {% block content %}{% endblock %}
+    </div>
+  </div>
+</body>
+</html>

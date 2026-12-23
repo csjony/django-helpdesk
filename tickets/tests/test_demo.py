@@ -17,22 +17,30 @@ def test_demo_sign_in_and_seed_are_off_by_default(client):
 def test_the_demo_loads_people_and_tickets_and_signs_in_with_one_click(client, settings):
     settings.HELPDESK_DEMO = True
     call_command("seed_demo")
+    count = Ticket.objects.count()
     call_command("seed_demo")  # running it again replaces, it does not pile up
-    assert Ticket.objects.count() == 7
+    assert Ticket.objects.count() == count > 150
+    active = Ticket.objects.filter(status__in=Ticket.ACTIVE)
+    states = {t.sla_state()["state"] for t in active if t.sla_state()}
+    assert {"breached", "soon", "ok"} <= states  # the queue shows every kind of deadline
+    assert Ticket.objects.filter(rating__isnull=False).count() > 50
 
     page = client.get(reverse("login")).content.decode()
-    assert "Sign in as Maria, a customer" in page and "Sign in as Sam, a support agent" in page
+    assert "Maria Lopez" in page and "Sam Okafor" in page
 
     assert client.get(reverse("demo-sign-in", args=["agent"])).status_code == 405  # POST only
     assert client.post(reverse("demo-sign-in", args=["customer"])).status_code == 302
-    customer_view = client.get(reverse("ticket-list")).content.decode()
-    assert "Can&#x27;t download last month&#x27;s invoice" in customer_view
-    assert "Password reset email never arrives" not in customer_view  # someone else's ticket
+    customer_view = client.get(reverse("home")).content.decode()
+    assert "Notes not syncing between devices" in customer_view
+    assert "is resolved" in customer_view  # her answered ticket asks for a rating
+    others = Ticket.objects.exclude(requester__username="maria").first()
+    assert client.get(reverse("ticket-detail", args=[others.pk])).status_code == 404
 
     client.post(reverse("logout"))
     client.post(reverse("demo-sign-in", args=["agent"]))
-    agent_view = client.get(reverse("ticket-list")).content.decode()
-    assert "Password reset email never arrives" in agent_view
+    dashboard = client.get(reverse("home")).content.decode()
+    assert "Past their deadline" in dashboard
+    assert client.get(reverse("reports")).status_code == 200
 
 
 @pytest.mark.django_db

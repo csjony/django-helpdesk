@@ -1,31 +1,126 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.core.exceptions import ValidationError
-from django.http import Http404
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import F, Q
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import demo, services
-from .forms import CommentForm, TicketForm, TicketUpdateForm
-from .models import Ticket
+from . import demo, help, reports, services
+from .forms import CommentForm, RatingForm, TicketForm, TicketUpdateForm
+from .models import Article, Category, Macro, Ticket
 from .permissions import is_agent, visible_comments, visible_tickets
+
+QUEUES = {
+    "mine": "My tickets",
+    "unassigned": "Unassigned",
+    "attention": "Needs attention",
+    "waiting": "Waiting on requester",
+    "open": "All open",
+    "solved": "Solved",
+    "all": "Everything",
+}
+
+
+def _agent_only(request) -> None:
+    if not is_agent(request.user):
+        raise Http404
+
+
+def _context(request, **extra) -> dict:
+    agent = is_agent(request.user)
+    ctx = {"is_agent": agent, "layout": "base_agent.html" if agent else "base_customer.html", **extra}
+    if agent:
+        ctx["queues"] = reports.queue_counts(request.user)
+    return ctx
+
+
+@login_required
+def home(request):
+    if is_agent(request.user):
+        return render(
+            request, "tickets/dashboard.html", _context(request, d=reports.dashboard(request.user), page="home")
+        )
+    tickets = visible_tickets(request.user).select_related("category").order_by("-updated_at")
+    active = [t for t in tickets if t.is_active]
+    done = [t for t in tickets if not t.is_active]
+    to_rate = [t for t in done if t.rating is None]
+    return render(
+        request,
+        "tickets/customer_home.html",
+        _context(
+            request,
+            active=active,
+            done=done[:20],
+            to_rate=to_rate[:3],
+            popular=Article.objects.order_by("-views")[:5],
+            page="home",
+        ),
+    )
 
 
 @login_required
 def ticket_list(request):
-    tickets = visible_tickets(request.user)
-    status = request.GET.get("status")
-    if status in Ticket.Status.values:
-        tickets = tickets.filter(status=status)
-    if request.GET.get("mine") and is_agent(request.user):
-        tickets = tickets.filter(assignee=request.user)
+    tickets = visible_tickets(request.user).select_related("category")
+    agent = is_agent(request.user)
+    view = request.GET.get("view", "mine" if agent else "all")
+    if view not in QUEUES:
+        view = "all"
+    now = timezone.now()
+    if agent:
+        active = tickets.filter(status__in=Ticket.ACTIVE)
+        if view == "mine":
+            tickets = active.filter(assignee=request.user).exclude(status=Ticket.Status.WAITING)
+        elif view == "unassigned":
+            tickets = active.filter(assignee__isnull=True)
+        elif view == "attention":
+            ids = [
+                t.pk
+                for t in active.exclude(status=Ticket.Status.WAITING)
+                if (s := t.sla_state(now)) and s["state"] != "ok"
+            ]
+            tickets = active.filter(pk__in=ids)
+        elif view == "waiting":
+            tickets = active.filter(status=Ticket.Status.WAITING)
+        elif view == "open":
+            tickets = active
+        elif view == "solved":
+            tickets = tickets.filter(status__in=[Ticket.Status.RESOLVED, Ticket.Status.CLOSED]).order_by("-resolved_at")
+    q = request.GET.get("q", "").strip()
+    if q:
+        tickets = tickets.filter(
+            Q(title__icontains=q)
+            | Q(description__icontains=q)
+            | Q(requester__first_name__icontains=q)
+            | Q(requester__last_name__icontains=q)
+            | (Q(pk=int(q.lstrip("#"))) if q.lstrip("#").isdigit() else Q())
+        )
+    if (cat := request.GET.get("category")) and cat.isdigit():
+        tickets = tickets.filter(category_id=int(cat))
+    rows = list(tickets[:200])
+    if agent and view in ("mine", "unassigned", "attention", "open"):
+        # Most urgent deadline first, then priority.
+        far = now + timedelta(days=3650)
+        rows.sort(key=lambda t: ((s := t.sla_state(now)) and s["due"] or far, -t.priority))
     return render(
         request,
         "tickets/list.html",
-        {"tickets": tickets[:200], "statuses": Ticket.Status.choices, "is_agent": is_agent(request.user)},
+        _context(
+            request,
+            tickets=rows,
+            view=view,
+            title=QUEUES[view] if agent else "My tickets",
+            q=q,
+            categories=Category.objects.all(),
+            category=request.GET.get("category", ""),
+            page="list",
+        ),
     )
 
 
@@ -34,33 +129,45 @@ def ticket_create(request):
     form = TicketForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         ticket = services.open_ticket(request.user, **form.cleaned_data)
-        messages.success(request, "Ticket created. We'll get back to you here.")
+        messages.success(request, f"Thanks. Ticket #{ticket.pk} is open, and we'll reply here.")
         return redirect(ticket)
-    return render(request, "tickets/create.html", {"form": form})
+    return render(request, "tickets/create.html", _context(request, form=form, page="new"))
 
 
 @login_required
 def ticket_detail(request, pk: int):
     # get_object_or_404 on the visible set: someone else's ticket is a 404, not a 403,
     # so ticket numbers don't reveal what exists.
-    ticket = get_object_or_404(visible_tickets(request.user), pk=pk)
+    ticket = get_object_or_404(visible_tickets(request.user).select_related("category"), pk=pk)
     agent = is_agent(request.user)
-    update_form = (
-        TicketUpdateForm(initial={"status": ticket.status, "priority": ticket.priority, "assignee": ticket.assignee})
-        if agent
-        else None
-    )
-    return render(
-        request,
-        "tickets/detail.html",
-        {
-            "ticket": ticket,
-            "comments": visible_comments(request.user, ticket),
-            "comment_form": CommentForm(),
-            "update_form": update_form,
-            "is_agent": agent,
-        },
-    )
+    timeline = [{"kind": "comment", "at": c.created_at, "c": c} for c in visible_comments(request.user, ticket)]
+    ctx = {"ticket": ticket, "comment_form": CommentForm(), "page": "list"}
+    if agent:
+        timeline += [{"kind": "event", "at": e.created_at, "e": e} for e in ticket.events.exclude(kind="opened")]
+        ctx["update_form"] = TicketUpdateForm(
+            initial={
+                "status": ticket.status,
+                "priority": ticket.priority,
+                "assignee": ticket.assignee,
+                "category": ticket.category,
+            }
+        )
+        ctx["macros"] = Macro.objects.all()
+        ctx["others"] = (
+            Ticket.objects.filter(requester=ticket.requester).exclude(pk=ticket.pk).order_by("-created_at")[:5]
+        )
+        ctx["requester_stats"] = {
+            "total": Ticket.objects.filter(requester=ticket.requester).count(),
+            "ratings": list(
+                Ticket.objects.filter(requester=ticket.requester, rating__isnull=False).values_list("rating", flat=True)
+            ),
+        }
+    else:
+        ctx["rating_form"] = RatingForm()
+        ctx["articles"] = help.suggest(f"{ticket.title} {ticket.description}", limit=2) if ticket.is_active else []
+    timeline.sort(key=lambda x: x["at"])
+    ctx["timeline"] = timeline
+    return render(request, "tickets/detail.html", _context(request, **ctx))
 
 
 @login_required
@@ -69,8 +176,16 @@ def ticket_comment(request, pk: int):
     ticket = get_object_or_404(visible_tickets(request.user), pk=pk)
     form = CommentForm(request.POST)
     if form.is_valid():
+        data = form.cleaned_data
         try:
-            services.add_comment(request.user, ticket, **form.cleaned_data)
+            services.add_comment(
+                request.user,
+                ticket,
+                body=data["body"],
+                internal=data["internal"] and is_agent(request.user),
+                set_status=(data["set_status"] or None) if is_agent(request.user) else None,
+            )
+            messages.success(request, "Note added." if data["internal"] else "Reply sent.")
         except ValidationError as e:
             messages.error(request, e.messages[0])
     else:
@@ -93,6 +208,8 @@ def ticket_update(request, pk: int):
                 priority=data["priority"],
                 assignee=data["assignee"],
                 unassign=data["assignee"] is None,
+                category=data["category"],
+                clear_category=data["category"] is None,
             )
             messages.success(request, "Ticket updated.")
         except ValidationError as e:
@@ -102,6 +219,88 @@ def ticket_update(request, pk: int):
     return redirect(ticket)
 
 
+@login_required
+@require_POST
+def ticket_macro(request, pk: int, macro_id: int):
+    _agent_only(request)
+    ticket = get_object_or_404(Ticket, pk=pk)
+    macro = get_object_or_404(Macro, pk=macro_id)
+    try:
+        services.apply_macro(request.user, ticket, macro)
+        messages.success(request, f"Sent “{macro.title}”.")
+    except ValidationError as e:
+        messages.error(request, e.messages[0])
+    return redirect(ticket)
+
+
+@login_required
+@require_POST
+def ticket_rate(request, pk: int):
+    ticket = get_object_or_404(visible_tickets(request.user), pk=pk)
+    form = RatingForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Pick between 1 and 5 stars.")
+        return redirect(ticket)
+    try:
+        services.rate_ticket(
+            request.user, ticket, rating=form.cleaned_data["rating"], comment=form.cleaned_data["comment"]
+        )
+        messages.success(request, "Thanks for rating the answer. It helps us improve.")
+    except (ValidationError, PermissionDenied) as e:
+        messages.error(request, getattr(e, "messages", [str(e)])[0] or "You can't rate this ticket.")
+    return redirect(ticket)
+
+
+@login_required
+def report_view(request):
+    _agent_only(request)
+    days = int(request.GET.get("days", 30)) if request.GET.get("days", "30").isdigit() else 30
+    days = days if days in (7, 30, 90) else 30
+    return render(request, "tickets/reports.html", _context(request, r=reports.report(days), page="reports"))
+
+
+@login_required
+def help_index(request):
+    q = request.GET.get("q", "").strip()
+    articles = (
+        help.suggest(q, limit=10)
+        if q
+        else Article.objects.select_related("category").order_by("category__name", "title")
+    )
+    return render(request, "tickets/help.html", _context(request, articles=articles, q=q, page="help"))
+
+
+@login_required
+def article(request, slug: str):
+    a = get_object_or_404(Article.objects.select_related("category"), slug=slug)
+    Article.objects.filter(pk=a.pk).update(views=F("views") + 1)
+    related = Article.objects.filter(category=a.category).exclude(pk=a.pk)[:3]
+    return render(request, "tickets/article.html", _context(request, a=a, related=related, page="help"))
+
+
+@login_required
+@require_POST
+def article_helpful(request, slug: str):
+    a = get_object_or_404(Article, slug=slug)
+    Article.objects.filter(pk=a.pk).update(helpful=F("helpful") + 1)
+    messages.success(request, "Glad it helped.")
+    return redirect(a)
+
+
+@login_required
+def help_suggest(request):
+    """Articles that match what someone is typing into a new ticket."""
+    found = help.suggest(request.GET.get("q", ""), limit=3)
+    return JsonResponse(
+        {
+            "articles": [
+                {"title": a.title, "url": a.get_absolute_url(), "category": a.category.name if a.category else ""}
+                for a in found
+            ]
+        }
+    )
+
+
 @require_POST
 def demo_sign_in(request, who: str):
     """One-click sign-in as a demo person. Exists only on the public demo."""
@@ -109,4 +308,4 @@ def demo_sign_in(request, who: str):
         raise Http404
     user = get_object_or_404(User, username=demo.DEMO_USERS[who]["username"])
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    return redirect("ticket-list")
+    return redirect("home")

@@ -1,0 +1,36 @@
+{% extends layout %}{% load helpdesk %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Good to see you, {{ user.first_name|default:user.username }}</h1><p>{{ d.open }} open tickets · {{ d.mine }} with you · first replies take {{ d.first_reply_median|hours }} on average this week</p></div><span class="grow"></span><a class="button primary" href="{% url 'ticket-list' %}?view=attention">Work the urgent ones</a></div>
+<div class="kpis">
+  <a class="card kpi" href="{% url 'ticket-list' %}?view=attention"><div class="l">Past their deadline</div><div class="v {% if d.breached %}bad{% endif %}">{{ d.breached }}</div><div class="s">{{ d.soon }} more due within the hour</div></a>
+  <a class="card kpi" href="{% url 'ticket-list' %}?view=unassigned"><div class="l">Unassigned</div><div class="v {% if d.unassigned %}warn{% endif %}">{{ d.unassigned }}</div><div class="s">new tickets go to the least busy agent</div></a>
+  <a class="card kpi" href="{% url 'ticket-list' %}?view=mine"><div class="l">With you</div><div class="v">{{ d.mine }}</div><div class="s">not counting ones waiting on the customer</div></a>
+  <a class="card kpi" href="{% url 'reports' %}"><div class="l">First reply, median</div><div class="v">{{ d.first_reply_median|hours }}</div><div class="s">tickets answered in the last 7 days</div></a>
+  <a class="card kpi" href="{% url 'reports' %}"><div class="l">Customers happy</div><div class="v ok">{% if d.csat is not None %}{{ d.csat }}%{% else %}–{% endif %}</div><div class="s">4 or 5 stars, {{ d.csat_count }} ratings in 30 days</div></a>
+</div>
+<div class="grid2">
+  <div class="card">
+    <h2>Needs attention</h2>
+    {% if d.attention %}
+    <table><tbody>
+      {% for t in d.attention %}
+      <tr class="row"><td style="width:70%"><a class="t" href="{{ t.get_absolute_url }}">#{{ t.pk }} {{ t.title }}</a><div class="sub">{{ t.requester|name }} · <span class="prio p{{ t.priority }}"><i></i>{{ t.get_priority_display }}</span>{% if t.category %} · {{ t.category.name }}{% endif %} · {{ t.assignee|name }}</div></td><td style="text-align:right">{% sla_badge t %}</td></tr>
+      {% endfor %}
+    </tbody></table>
+    {% else %}<div class="empty">Every open ticket is within its deadline.</div>{% endif %}
+  </div>
+  <div style="display:grid;gap:16px">
+    <div class="card">
+      <h2>Opened and solved, last 14 days</h2>
+      <div class="legend"><span><i style="background:#b9a8ff"></i>Opened</span><span><i style="background:#3ab37a"></i>Solved</span></div>
+      <div class="bars">{% for day in d.days %}<div class="day" title="{{ day.day|date:'D j M' }}: {{ day.opened }} opened, {{ day.solved }} solved"><span class="o" style="height:{{ day.opened_pct }}%"></span><span class="s" style="height:{{ day.solved_pct }}%"></span></div>{% endfor %}</div>
+      <div class="bars-x">{% for day in d.days %}<span>{{ day.day|date:"j" }}</span>{% endfor %}</div>
+    </div>
+    <div class="card">
+      <h2>Open by topic</h2>
+      {% for c in d.by_category %}<div class="hbar"><span class="cat"><i style="background:{{ c.colour }}"></i>{{ c.name }}</span><div class="track"><span style="width:{% widthratio c.n d.open 100 %}%;background:{{ c.colour }}"></span></div><b>{{ c.n }}</b></div>{% empty %}<div class="empty">No open tickets.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

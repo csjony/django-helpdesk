@@ -1,23 +1,30 @@
-{% extends "base.html" %}
+{% extends layout %}{% load helpdesk %}
+{% block title %}{{ title }}{% endblock %}
 {% block content %}
-<h2>{% if is_agent %}All tickets{% else %}My tickets{% endif %}</h2>
-<div class="toolbar">
-  <a class="button primary" href="{% url 'ticket-create' %}">New ticket</a>
-  <span class="meta">Filter:</span>
-  <a href="?">all</a>
-  {% for value, label in statuses %}· <a href="?status={{ value }}">{{ label|lower }}</a>{% endfor %}
-  {% if is_agent %}· <a href="?mine=1">assigned to me</a>{% endif %}
+<div class="head"><div><h1>{{ title }}</h1><p>{{ tickets|length }} ticket{{ tickets|length|pluralize }}{% if q %} matching “{{ q }}”{% endif %}{% if is_agent and view != 'solved' and view != 'all' %} · soonest deadline first{% endif %}</p></div><span class="grow"></span>
+  <form class="filters" method="get">{% if is_agent %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+    <input type="search" name="q" value="{{ q }}" placeholder="Search tickets, people or #number" aria-label="Search">
+    <select name="category" aria-label="Topic" onchange="this.form.submit()"><option value="">All topics</option>{% for c in categories %}<option value="{{ c.pk }}" {% if category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+  </form>
+  {% if not is_agent %}<a class="button primary" href="{% url 'ticket-create' %}">New ticket</a>{% endif %}
 </div>
-<table>
-  <tr><th>#</th><th>Title</th><th>Status</th><th>Priority</th>{% if is_agent %}<th>Requester</th><th>Assignee</th>{% endif %}</tr>
-  {% for t in tickets %}
-  <tr>
-    <td class="meta">{{ t.pk }}</td><td><a href="{{ t.get_absolute_url }}">{{ t.title }}</a></td>
-    <td><span class="badge {{ t.status }}">{{ t.get_status_display }}</span></td><td class="prio-{{ t.priority }}">{{ t.get_priority_display }}</td>
-    {% if is_agent %}<td>{{ t.requester.get_full_name|default:t.requester }}</td><td>{{ t.assignee.get_full_name|default:t.assignee|default:"-" }}</td>{% endif %}
-  </tr>
-  {% empty %}
-  <tr><td colspan="6">No tickets yet.</td></tr>
-  {% endfor %}
-</table>
+<div class="card tcard">
+  <table>
+    <thead><tr><th>Ticket</th><th>Status</th><th>Priority</th>{% if is_agent %}<th>Assignee</th><th>Deadline</th>{% endif %}<th>Updated</th></tr></thead>
+    <tbody>
+    {% for t in tickets %}
+      <tr class="row">
+        <td><a class="t" href="{{ t.get_absolute_url }}">#{{ t.pk }} {{ t.title }}</a><div class="sub">{% if is_agent %}{{ t.requester|name }} · {% endif %}{% if t.category %}<span class="cat"><i style="background:{{ t.category.colour }}"></i>{{ t.category.name }}</span>{% else %}No topic{% endif %}</div></td>
+        <td><span class="badge {{ t.status }}">{{ t.get_status_display }}</span></td>
+        <td><span class="prio p{{ t.priority }}"><i></i>{{ t.get_priority_display }}</span></td>
+        {% if is_agent %}<td>{% if t.assignee %}<span class="who"><span class="avatar">{{ t.assignee|initials }}</span>{{ t.assignee.first_name|default:t.assignee.username }}</span>{% else %}<span class="muted">Nobody</span>{% endif %}</td>
+        <td>{% sla_badge t %}{% if t.rating %}<span class="shown-stars" title="Rated {{ t.rating }} of 5">{% for i in "12345"|make_list %}{% if forloop.counter <= t.rating %}★{% endif %}{% endfor %}</span>{% endif %}</td>{% endif %}
+        <td class="sub">{{ t.updated_at|ago }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="empty">{% if view == 'attention' %}Nothing is close to its deadline.{% elif view == 'mine' %}Nothing with you right now.{% else %}No tickets here.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endblock %}

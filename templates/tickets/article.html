@@ -1,0 +1,11 @@
+{% extends layout %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block content %}
+<div class="muted small"><a href="{% url 'help' %}">Help centre</a> / {{ a.category.name }}</div>
+<div class="grid2">
+  <article class="card"><h1 style="margin-bottom:12px">{{ a.title }}</h1><div class="article-body">{{ a.body }}</div>
+    <form method="post" action="{% url 'article-helpful' a.slug %}" style="margin-top:18px;display:flex;gap:10px;align-items:center">{% csrf_token %}<span class="muted">Did this answer your question?</span><button class="sm">Yes, thanks</button><a class="button sm" href="{% url 'ticket-create' %}">No, ask support</a></form>
+  </article>
+  <div class="card"><h2>Related</h2>{% for r in related %}<div style="margin:8px 0"><a href="{{ r.get_absolute_url }}">{{ r.title }}</a></div>{% empty %}<p class="muted">Nothing related yet.</p>{% endfor %}<p class="muted small">{{ a.helpful }} people found this helpful.</p></div>
+</div>
+{% endblock %}

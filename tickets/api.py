@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from . import services
-from .models import Comment, Ticket
+from .models import Category, Comment, Ticket
 from .permissions import visible_comments, visible_tickets
 
 
@@ -23,6 +23,14 @@ class CommentSerializer(serializers.ModelSerializer):
 class TicketSerializer(serializers.ModelSerializer):
     requester = serializers.CharField(source="requester.username", read_only=True)
     assignee = serializers.CharField(source="assignee.username", read_only=True, default=None)
+    category = serializers.SlugRelatedField(
+        slug_field="slug", queryset=Category.objects.all(), required=False, allow_null=True
+    )
+    sla = serializers.SerializerMethodField()
+
+    def get_sla(self, t: Ticket) -> dict | None:
+        s = t.sla_state()
+        return None if s is None else {"due": s["due"], "kind": s["kind"], "state": s["state"]}
 
     class Meta:
         model = Ticket
@@ -32,12 +40,33 @@ class TicketSerializer(serializers.ModelSerializer):
             "description",
             "status",
             "priority",
+            "category",
+            "channel",
             "requester",
             "assignee",
             "created_at",
             "updated_at",
+            "first_response_due",
+            "first_response_at",
+            "resolution_due",
+            "resolved_at",
+            "rating",
+            "sla",
         ]
-        read_only_fields = ["id", "status", "requester", "assignee", "created_at", "updated_at"]
+        read_only_fields = [
+            "id",
+            "status",
+            "channel",
+            "requester",
+            "assignee",
+            "created_at",
+            "updated_at",
+            "first_response_due",
+            "first_response_at",
+            "resolution_due",
+            "resolved_at",
+            "rating",
+        ]
 
 
 class TicketUpdateSerializer(serializers.Serializer):
@@ -70,7 +99,12 @@ class TicketViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.L
     def perform_create(self, serializer):
         d = serializer.validated_data
         serializer.instance = services.open_ticket(
-            self.request.user, title=d["title"], description=d["description"], priority=d.get("priority", 2)
+            self.request.user,
+            title=d["title"],
+            description=d["description"],
+            priority=d.get("priority", 2),
+            category=d.get("category"),
+            channel=Ticket.Channel.API,
         )
 
     def partial_update(self, request, pk=None):
@@ -104,3 +138,17 @@ class TicketViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.L
             internal=body.validated_data.get("internal", False),
         )
         return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def rate(self, request, pk=None):
+        """The requester rates a resolved ticket, 1 to 5."""
+        ticket = self.get_object()
+        body = RatingSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        ticket = _call(services.rate_ticket, request.user, ticket, **body.validated_data)
+        return Response(TicketSerializer(ticket).data)
+
+
+class RatingSerializer(serializers.Serializer):
+    rating = serializers.IntegerField(min_value=1, max_value=5)
+    comment = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")

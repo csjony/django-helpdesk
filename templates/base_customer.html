@@ -1,0 +1,28 @@
+{% load helpdesk %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Helpdesk{% endblock %} · Helpdesk</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fd4'/%3E%3Cpath d='M9 18v-3a7 7 0 0 1 14 0v3M9 18h3v5H9zM20 18h3v5h-3z' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+  <style>{% include "app.css" %}</style>
+</head>
+<body class="{% if demo_users %}demo{% endif %}">
+  {% if demo_users %}<div class="demo-banner">Public demo: Lumen Notes, its customers and its support team are made up. Sign in as anyone; the data resets when the server restarts. <a href="https://github.com/csjony/django-helpdesk">Source on GitHub</a></div>{% endif %}
+  <header class="top"><div class="in">
+    <a class="brand" href="{% url 'home' %}"><span class="mark">H</span> Lumen Notes support</a>
+    {% if user.is_authenticated %}
+    <nav>
+      <a href="{% url 'home' %}" class="{% if page == 'home' %}on{% endif %}">My tickets</a>
+      <a href="{% url 'help' %}" class="{% if page == 'help' %}on{% endif %}">Help centre</a>
+      <a href="{% url 'ticket-create' %}" class="{% if page == 'new' %}on{% endif %}">New ticket</a>
+    </nav>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<span>{{ user|name }}</span><button>Sign out</button></form>
+    {% endif %}
+  </div></header>
+  <main class="narrow-main">
+    {% for message in messages %}<p class="msg {{ message.tags }}">{{ message }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

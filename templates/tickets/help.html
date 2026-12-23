@@ -1,0 +1,13 @@
+{% extends layout %}
+{% block title %}Help centre{% endblock %}
+{% block content %}
+<div class="hero">
+  <h1>Help centre</h1>
+  <p>Answers to the questions we hear most.</p>
+  <form method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search articles" aria-label="Search articles"><button class="primary" style="background:#fff;color:var(--brand);border-color:#fff">Search</button></form>
+</div>
+{% if q %}<p class="muted" style="margin:0">{{ articles|length }} article{{ articles|length|pluralize }} about “{{ q }}”. {% if not articles %}<a href="{% url 'ticket-create' %}">Ask support instead</a>.{% endif %}</p>{% endif %}
+<div class="articles">
+  {% for a in articles %}<a class="card" href="{{ a.get_absolute_url }}" style="color:inherit;text-decoration:none"><span class="cat"><i style="background:{{ a.category.colour }}"></i>{{ a.category.name }}</span><h3>{{ a.title }}</h3><div class="muted small">{{ a.body|truncatechars:110 }}</div></a>{% endfor %}
+</div>
+{% endblock %}

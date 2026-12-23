@@ -1,0 +1,29 @@
+{% extends layout %}{% load helpdesk %}
+{% block title %}My tickets{% endblock %}
+{% block content %}
+<div class="hero">
+  <h1>Hi {{ user.first_name|default:user.username }}, how can we help?</h1>
+  <p>Search the help centre first: most answers are a minute away. Or open a ticket and we'll reply here.</p>
+  <form method="get" action="{% url 'help' %}"><input type="search" name="q" placeholder="e.g. export my notes, change my plan, sync isn't working" aria-label="Search help"><button class="primary" style="background:#fff;color:var(--brand);border-color:#fff">Search</button></form>
+</div>
+{% for t in to_rate %}
+<div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><b>#{{ t.pk }} {{ t.title }}</b> is resolved. <span class="muted">How did we do?</span></div><a class="button" href="{{ t.get_absolute_url }}">Rate the answer</a></div>
+{% endfor %}
+<div class="grid2">
+  <div class="card">
+    <div class="head" style="margin-bottom:8px"><h2 style="margin:0">Open tickets</h2><span class="grow"></span><a class="button primary sm" href="{% url 'ticket-create' %}">New ticket</a></div>
+    <table><tbody>
+    {% for t in active %}
+      <tr class="row"><td><a class="t" href="{{ t.get_absolute_url }}">#{{ t.pk }} {{ t.title }}</a><div class="sub">{% if t.category %}{{ t.category.name }} · {% endif %}updated {{ t.updated_at|ago }}</div></td><td style="text-align:right"><span class="badge {{ t.status }}">{% if t.status == 'waiting' %}Waiting for your reply{% else %}{{ t.get_status_display }}{% endif %}</span></td></tr>
+    {% empty %}<tr><td class="empty">Nothing open. Everything you asked about is answered.</td></tr>{% endfor %}
+    </tbody></table>
+    {% if done %}<h2 style="margin-top:18px">Answered</h2>
+    <table><tbody>{% for t in done %}<tr class="row"><td><a class="t" href="{{ t.get_absolute_url }}">#{{ t.pk }} {{ t.title }}</a><div class="sub">resolved {{ t.resolved_at|ago }}</div></td><td style="text-align:right">{% if t.rating %}<span class="shown-stars">{% for i in "12345"|make_list %}{% if forloop.counter <= t.rating %}★{% endif %}{% endfor %}</span>{% else %}<span class="badge {{ t.status }}">{{ t.get_status_display }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Popular answers</h2>
+    {% for a in popular %}<div style="margin:8px 0"><a href="{{ a.get_absolute_url }}"><b>{{ a.title }}</b></a><div class="muted small">{{ a.category.name }} · read {{ a.views }} times</div></div>{% endfor %}
+    <a class="small" href="{% url 'help' %}">All help articles</a>
+  </div>
+</div>
+{% endblock %}
