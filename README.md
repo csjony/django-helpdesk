@@ -6,6 +6,8 @@ A support desk web app in Django, on MySQL. People open tickets and talk with su
 
 ## Demo
 
+**[Open the live app](https://helpdesk-demo-eykj.onrender.com/)**: runs on a free server that sleeps when idle, so the first visit can take about a minute. The data is made up and resets when it restarts.
+
 **[See it working](https://csjony.github.io/django-helpdesk/)**: screenshots taken by CI from the running app, as a customer and as an agent.
 
 ![An agent's view of all tickets](https://csjony.github.io/django-helpdesk/shots/agent.png)
