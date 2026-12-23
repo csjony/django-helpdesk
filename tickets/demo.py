@@ -486,7 +486,7 @@ def seed(now=None) -> None:
                     {
                         5: [
                             "Fast and friendly, thank you!",
-                            "Sam sorted it in minutes.",
+                            f"{t.assignee.first_name} sorted it in minutes.",
                             "Clear steps, worked first time.",
                         ],
                         4: ["Good help, took a day though.", "Solved, thanks."],
