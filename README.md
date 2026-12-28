@@ -19,7 +19,7 @@
 
 </div>
 
-> Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
+> Portfolio project, built with AI-assisted engineering..
 
 ![Helpdesk walkthrough: dashboard, queue, a ticket, a new ticket with help articles, rating and reports](docs/walkthrough.gif)
 
