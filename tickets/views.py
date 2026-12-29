@@ -6,7 +6,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -67,8 +67,12 @@ def home(request):
 
 @login_required
 def ticket_list(request):
-    tickets = visible_tickets(request.user).select_related("category")
     agent = is_agent(request.user)
+    # Replies per ticket for the list; requesters never count the agents' internal notes.
+    replies = Count("comments") if agent else Count("comments", filter=Q(comments__internal=False))
+    tickets = (
+        visible_tickets(request.user).select_related("category", "requester", "assignee").annotate(replies=replies)
+    )
     view = request.GET.get("view", "mine" if agent else "all")
     if view not in QUEUES:
         view = "all"
@@ -267,7 +271,9 @@ def help_index(request):
         if q
         else Article.objects.select_related("category").order_by("category__name", "title")
     )
-    return render(request, "tickets/help.html", _context(request, articles=articles, q=q, page="help"))
+    # Topics as collections, each with how many articles it holds, like a help centre's front page.
+    topics = Category.objects.annotate(n=Count("articles")).filter(n__gt=0)
+    return render(request, "tickets/help.html", _context(request, articles=articles, q=q, topics=topics, page="help"))
 
 
 @login_required

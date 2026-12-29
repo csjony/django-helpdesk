@@ -23,7 +23,7 @@
   <div style="display:grid;gap:16px">
     <div class="card">
       <h2>Opened and solved, last 14 days</h2>
-      <div class="legend"><span><i style="background:#b9a8ff"></i>Opened</span><span><i style="background:#3ab37a"></i>Solved</span></div>
+      <div class="legend"><span><i style="background:#fdba74"></i>Opened</span><span><i style="background:#3ab37a"></i>Solved</span></div>
       <div class="bars">{% for day in d.days %}<div class="day" title="{{ day.day|date:'D j M' }}: {{ day.opened }} opened, {{ day.solved }} solved"><span class="o" style="height:{{ day.opened_pct }}%"></span><span class="s" style="height:{{ day.solved_pct }}%"></span></div>{% endfor %}</div>
       <div class="bars-x">{% for day in d.days %}<span>{{ day.day|date:"j" }}</span>{% endfor %}</div>
     </div>

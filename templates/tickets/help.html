@@ -2,12 +2,67 @@
 {% block title %}Help centre{% endblock %}
 {% block content %}
 <div class="hero">
-  <h1>Help centre</h1>
-  <p>Answers to the questions we hear most.</p>
-  <form method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search articles" aria-label="Search articles"><button class="primary" style="background:#fff;color:var(--brand);border-color:#fff">Search</button></form>
+  <h1>How can we help?</h1>
+  <p>Answers to the questions we hear most, from the Lumen Notes support team.</p>
+  <form method="get" class="hsearch" role="search">
+    <div class="hs-box">
+      <input type="search" name="q" id="hs" value="{{ q }}" placeholder="Search articles, for example “sync”" aria-label="Search articles" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hs-list" aria-autocomplete="list">
+      <ul id="hs-list" class="hs-list" role="listbox" aria-label="Matching articles" hidden></ul>
+    </div>
+    <button class="primary hs-go">Search</button>
+  </form>
 </div>
-{% if q %}<p class="muted" style="margin:0">{{ articles|length }} article{{ articles|length|pluralize }} about “{{ q }}”. {% if not articles %}<a href="{% url 'ticket-create' %}">Ask support instead</a>.{% endif %}</p>{% endif %}
+{% if q %}
+<p class="muted" style="margin:0">{{ articles|length }} article{{ articles|length|pluralize }} about “{{ q }}”. {% if not articles %}<a href="{% url 'ticket-create' %}">Ask support instead</a>.{% endif %}</p>
 <div class="articles">
-  {% for a in articles %}<a class="card" href="{{ a.get_absolute_url }}" style="color:inherit;text-decoration:none"><span class="cat"><i style="background:{{ a.category.colour }}"></i>{{ a.category.name }}</span><h3>{{ a.title }}</h3><div class="muted small">{{ a.body|truncatechars:110 }}</div></a>{% endfor %}
+  {% for a in articles %}<a class="card" href="{{ a.get_absolute_url }}"><span class="cat"><i style="background:{{ a.category.colour }}"></i>{{ a.category.name }}</span><h3>{{ a.title }}</h3><div class="muted small">{{ a.body|truncatechars:110 }}</div></a>{% endfor %}
 </div>
+{% else %}
+<div class="collections">
+  {% for t in topics %}<a class="card coll" href="#topic-{{ t.slug }}"><span class="coll-mark" style="background:{{ t.colour }}"><svg class="ni" aria-hidden="true"><use href="#i-book-open"/></svg></span><b>{{ t.name }}</b><span class="muted small">{{ t.n }} article{{ t.n|pluralize }}</span></a>{% endfor %}
+</div>
+{% regroup articles by category as groups %}
+{% for g in groups %}
+<section class="topic" id="topic-{{ g.grouper.slug }}" aria-labelledby="h-{{ g.grouper.slug }}">
+  <h2 id="h-{{ g.grouper.slug }}"><i class="dot" style="background:{{ g.grouper.colour }}"></i>{{ g.grouper.name }}</h2>
+  <div class="articles">{% for a in g.list %}<a class="card" href="{{ a.get_absolute_url }}"><h3>{{ a.title }}</h3><div class="muted small">{{ a.body|truncatechars:110 }}</div></a>{% endfor %}</div>
+</section>
+{% endfor %}
+{% endif %}
+<script>
+// Suggests up to three articles while someone types, from the same search the help centre uses.
+(() => {
+  const box = document.getElementById('hs'), list = document.getElementById('hs-list');
+  let timer, seq = 0;
+  const close = () => { list.hidden = true; box.setAttribute('aria-expanded', 'false'); box.removeAttribute('aria-activedescendant'); };
+  box.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = box.value.trim();
+    if (q.length < 2) return close();
+    timer = setTimeout(async () => {
+      const n = ++seq;
+      const r = await fetch('{% url "help-suggest" %}?q=' + encodeURIComponent(q)).then((x) => x.json()).catch(() => null);
+      if (n !== seq || !r) return;
+      list.innerHTML = r.articles.length
+        ? r.articles.map((a, i) => `<li role="option" id="hs-${i}"><a href="${a.url}"><b></b><small></small></a></li>`).join('')
+        : '<li class="none">No article matches yet. Press Enter to search them all.</li>';
+      r.articles.forEach((a, i) => { const li = list.children[i]; li.querySelector('b').textContent = a.title; li.querySelector('small').textContent = a.category; });
+      list.hidden = false; box.setAttribute('aria-expanded', 'true');
+    }, 150);
+  });
+  box.addEventListener('keydown', (e) => {
+    const opts = [...list.querySelectorAll('[role=option]')];
+    if (list.hidden || !opts.length) return;
+    let i = opts.findIndex((o) => o.id === box.getAttribute('aria-activedescendant'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      i = e.key === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length - 1 : i - 1);
+      opts.forEach((o, k) => o.setAttribute('aria-selected', k === i ? 'true' : 'false'));
+      box.setAttribute('aria-activedescendant', opts[i].id);
+    } else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); location.href = opts[i].querySelector('a').href; }
+    else if (e.key === 'Escape') close();
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.hs-box')) close(); });
+})();
+</script>
 {% endblock %}

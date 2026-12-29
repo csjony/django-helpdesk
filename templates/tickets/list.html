@@ -9,20 +9,21 @@
   {% if not is_agent %}<a class="button primary" href="{% url 'ticket-create' %}">New ticket</a>{% endif %}
 </div>
 <div class="card tcard">
-  <table>
-    <thead><tr><th>Ticket</th><th>Status</th><th>Priority</th>{% if is_agent %}<th>Assignee</th><th>Deadline</th>{% endif %}<th>Updated</th></tr></thead>
+  <table class="tlist">
+    <thead><tr><th>Ticket</th><th>Status</th><th>Priority</th>{% if is_agent %}<th>Assignee</th><th>Deadline</th>{% endif %}<th><span class="vh">Replies</span></th><th>Updated</th></tr></thead>
     <tbody>
     {% for t in tickets %}
       <tr class="row">
         <td><a class="t" href="{{ t.get_absolute_url }}">#{{ t.pk }} {{ t.title }}</a><div class="sub">{% if is_agent %}{{ t.requester|name }} · {% endif %}{% if t.category %}<span class="cat"><i style="background:{{ t.category.colour }}"></i>{{ t.category.name }}</span>{% else %}No topic{% endif %}</div></td>
-        <td><span class="badge {{ t.status }}">{{ t.get_status_display }}</span></td>
-        <td><span class="prio p{{ t.priority }}"><i></i>{{ t.get_priority_display }}</span></td>
-        {% if is_agent %}<td>{% if t.assignee %}<span class="who"><span class="avatar">{{ t.assignee|initials }}</span>{{ t.assignee.first_name|default:t.assignee.username }}</span>{% else %}<span class="muted">Nobody</span>{% endif %}</td>
-        <td>{% sla_badge t %}{% if t.rating %}<span class="shown-stars" title="Rated {{ t.rating }} of 5">{% for i in "12345"|make_list %}{% if forloop.counter <= t.rating %}★{% endif %}{% endfor %}</span>{% endif %}</td>{% endif %}
-        <td class="sub">{{ t.updated_at|ago }}</td>
+        <td data-l="Status"><span class="badge {{ t.status }}">{{ t.get_status_display }}</span></td>
+        <td data-l="Priority"><span class="prio p{{ t.priority }}"><i></i>{{ t.get_priority_display }}</span></td>
+        {% if is_agent %}<td data-l="Assignee">{% if t.assignee %}<span class="who"><span class="avatar">{{ t.assignee|initials }}</span>{{ t.assignee.first_name|default:t.assignee.username }}</span>{% else %}<span class="muted">Nobody</span>{% endif %}</td>
+        <td data-l="Deadline">{% sla_badge t %}{% if t.rating %}<span class="shown-stars" title="Rated {{ t.rating }} of 5">{% for i in "12345"|make_list %}{% if forloop.counter <= t.rating %}★{% endif %}{% endfor %}</span>{% endif %}</td>{% endif %}
+        <td class="replies">{% if t.replies %}<span title="{{ t.replies }} repl{{ t.replies|pluralize:'y,ies' }}"><svg class="ni" aria-hidden="true"><use href="#i-message-square"/></svg>{{ t.replies }}<span class="vh"> repl{{ t.replies|pluralize:'y,ies' }}</span></span>{% endif %}</td>
+        <td class="sub" data-l="Updated">{{ t.updated_at|ago }}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="6" class="empty">{% if view == 'attention' %}Nothing is close to its deadline.{% elif view == 'mine' %}Nothing with you right now.{% else %}No tickets here.{% endif %}</td></tr>
+      <tr><td colspan="7" class="empty">{% if view == 'attention' %}Nothing is close to its deadline.{% elif view == 'mine' %}Nothing with you right now.{% else %}No tickets here.{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
