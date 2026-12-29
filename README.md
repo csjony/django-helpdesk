@@ -4,8 +4,8 @@
 
 **A support desk in Django and MySQL: SLA clocks that pause while waiting on the customer, agent queues, saved replies, help articles and reports.**
 
-<p><a href="https://helpdesk-demo-eykj.onrender.com/"><img alt="Live app" src="https://img.shields.io/badge/Live%20app-open-0f766e?style=for-the-badge"></a>
-<a href="https://csjony.github.io/django-helpdesk/"><img alt="Demo site" src="https://img.shields.io/badge/Demo%20site-see%20it%20run-1e293b?style=for-the-badge"></a></p>
+<p><a href="https://csjony.github.io/django-helpdesk/"><img alt="Tour: opens now" src="https://img.shields.io/badge/Tour-opens%20now-0f766e?style=for-the-badge"></a>
+<a href="https://helpdesk-demo-eykj.onrender.com/"><img alt="Live app: may take a minute to wake" src="https://img.shields.io/badge/Live%20app-may%20take%20a%20minute%20to%20wake-1e293b?style=for-the-badge"></a></p>
 
 <p><a href="https://github.com/csjony/django-helpdesk/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/csjony/django-helpdesk/actions/workflows/ci.yml/badge.svg"></a>
 <a href="https://github.com/csjony/django-helpdesk/actions/workflows/pages.yml"><img alt="Demo site build" src="https://github.com/csjony/django-helpdesk/actions/workflows/pages.yml/badge.svg"></a><br>
