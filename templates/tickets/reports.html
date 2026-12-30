@@ -20,7 +20,7 @@
   </div>
   <div class="card">
     <h2>Ratings</h2>
-    {% for s in r.stars %}<div class="hbar" style="grid-template-columns:60px 1fr 44px"><span class="shown-stars">{% for i in "12345"|make_list %}{% if forloop.counter <= s.stars %}★{% endif %}{% endfor %}</span><div class="track {% if s.stars >= 4 %}ok{% elif s.stars <= 2 %}warn{% endif %}"><span style="width:{{ s.pct }}%"></span></div><b>{{ s.count }}</b></div>{% endfor %}
+    {% for s in r.stars %}<div class="hbar" style="grid-template-columns:78px 1fr 44px"><span class="shown-stars">{% for i in "12345"|make_list %}{% if forloop.counter <= s.stars %}★{% endif %}{% endfor %}</span><div class="track {% if s.stars >= 4 %}ok{% elif s.stars <= 2 %}warn{% endif %}"><span style="width:{{ s.pct }}%"></span></div><b>{{ s.count }}</b></div>{% endfor %}
     {% for t in r.comments %}<p class="small" style="margin:10px 0 0">“{{ t.rating_comment }}” <span class="muted">· {{ t.requester|name }}, <a href="{{ t.get_absolute_url }}">#{{ t.pk }}</a></span></p>{% endfor %}
   </div>
 </div>

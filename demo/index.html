@@ -3,57 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Helpdesk: a support ticket system in Django</title>
-<meta name="description" content="A support ticket system built with Python, Django, Django REST Framework and MySQL, with customer and agent roles.">
-<link rel="stylesheet" href="demo.css">
-<style>
-  /* gallery */
-  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-  .shots figure { margin: 0; }
-  .shots img { width: 100%; display: block; border-radius: 10px; border: 1px solid #e5e7eb; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
-  .shots figure.wide { grid-column: 1 / -1; }
-  .shots figure.wide img { aspect-ratio: auto; }
-  .shots a { display: block; }
-  .shots a:hover img { border-color: #2563eb; }
-  .shots .phones-head { grid-column: 1 / -1; margin: 10px 0 0; font-size: 15px; }
-  .shots .phones { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 240px)); gap: 16px; }
-  .shots .phones img { aspect-ratio: auto; }
-</style>
+<title>Helpdesk: a support desk in Django</title>
+<meta name="description" content="A support desk for a small software company: deadlines, queues, saved replies, ratings and reports. The real Django app, running in your browser.">
+<meta property="og:title" content="Helpdesk: a support desk in Django">
+<meta property="og:description" content="Answer a customer, leave a note, close a ticket. The real Django app, running in your browser.">
+<meta property="og:image" content="https://csjony.github.io/django-helpdesk/shots/desk.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="py/first.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="desk.css">
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="./">Helpdesk <small>support tickets</small></a>
-  <nav><a href="https://github.com/csjony/django-helpdesk">Source on GitHub</a></nav>
-</div></header>
-<main class="wrap">
-  <section class="hero">
-    <h1>A support desk with deadlines, saved replies and happy customers.</h1>
-    <p>Helpdesk runs customer support for a made-up note-taking app, Lumen Notes. Every ticket gets a first-reply and a resolution deadline from its priority, and the clock stops while support waits on the customer. New tickets go to the least busy agent. Agents work queues sorted by deadline, answer with saved replies and leave internal notes. Customers find help articles while they write, rate the answer, and see only their own tickets. Reports show service levels, satisfaction and each agent's work.</p>
-    <p id="live" style="margin-top:18px" hidden><a id="live-link" href="#"><button class="primary" type="button">Open the live app</button></a>
-      <span class="muted" style="font-size:13px;margin-left:8px">It runs on a free server that sleeps when idle, so the first visit can take about a minute. One click signs you in as a demo customer or agent.</span></p>
-    <div class="chips"><span class="chip">Python 3.13</span><span class="chip">Django 6.1</span><span class="chip">Django REST Framework</span><span class="chip">MySQL 8</span><span class="chip">Role-based permissions</span><span class="chip">Service levels</span><span class="chip">pytest</span><span class="chip">Docker</span></div>
-  </section>
-  <section>
-    <p class="muted" style="margin:0 0 12px">Captured by CI on every push. Click any picture for full size.</p>
-    <div class="shots">
-      <figure class="wide"><a href="shots/dashboard.png" title="Open full size"><img src="shots/dashboard.png" alt="An agent's dashboard: what is past its deadline, unassigned or with you, and the last two weeks" loading="lazy"></a><figcaption>An agent's dashboard: what is past its deadline, unassigned or with you, and the last two weeks</figcaption></figure>
-      <figure><a href="shots/queue.png" title="Open full size"><img src="shots/queue.png" alt="Needs attention: tickets sorted by the deadline that matters, reply or fix" loading="lazy"></a><figcaption>Needs attention: tickets sorted by the deadline that matters, reply or fix</figcaption></figure>
-      <figure><a href="shots/ticket.png" title="Open full size"><img src="shots/ticket.png" alt="A ticket: the conversation, an internal note, a saved reply ready to send, the deadlines and the customer" loading="lazy"></a><figcaption>A ticket: the conversation, an internal note, a saved reply ready to send, the deadlines and the customer</figcaption></figure>
-      <figure><a href="shots/reports.png" title="Open full size"><img src="shots/reports.png" alt="Reports: first reply by priority against its target, ratings, agents and topics" loading="lazy"></a><figcaption>Reports: first reply by priority against its target, ratings, agents and topics</figcaption></figure>
-      <figure><a href="shots/customer.png" title="Open full size"><img src="shots/customer.png" alt="A customer's view: their own tickets, answers waiting for a rating, popular help" loading="lazy"></a><figcaption>A customer's view: their own tickets, answers waiting for a rating, popular help</figcaption></figure>
-      <figure><a href="shots/rating.png" title="Open full size"><img src="shots/rating.png" alt="Rating an answer once it is resolved" loading="lazy"></a><figcaption>Rating an answer once it is resolved</figcaption></figure>
-      <figure><a href="shots/new-ticket.png" title="Open full size"><img src="shots/new-ticket.png" alt="Help articles suggested while the customer writes a ticket" loading="lazy"></a><figcaption>Help articles suggested while the customer writes a ticket</figcaption></figure>
-      <figure><a href="shots/help.png" title="Open full size"><img src="shots/help.png" alt="The help centre" loading="lazy"></a><figcaption>The help centre</figcaption></figure>
-      <figure><a href="shots/sign-in.png" title="Open full size"><img src="shots/sign-in.png" alt="One-click demo sign-in as a customer or an agent" loading="lazy"></a><figcaption>One-click demo sign-in as a customer or an agent</figcaption></figure>
-    </div>
-  </section>
-</main>
-<footer class="wrap">Helpdesk is a portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering.</footer>
-<script>
-  // Set by the Demo site workflow once the app is hosted.
-  fetch('live.json').then((r) => r.ok ? r.json() : null).then((c) => {
-    if (c && c.url) { document.getElementById('live-link').href = c.url; document.getElementById('live').hidden = false; }
-  }).catch(() => {});
-</script>
+<header>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="26" height="26"><h1>Helpdesk</h1></a>
+  <p class="line">A support desk for a small company. <a id="try" href="#">Answer Maria's ticket</a> as Sam, then read it as Maria.</p>
+  <div class="who" role="group" aria-label="See the desk as">
+    <button type="button" data-who="agent" aria-pressed="true">Sam <small>agent</small></button>
+    <button type="button" data-who="lead" aria-pressed="false">Priya <small>agent</small></button>
+    <button type="button" data-who="customer" aria-pressed="false">Maria <small>customer</small></button>
+  </div>
+  <button type="button" id="state" class="state" aria-live="polite"><i></i><span>Starting Python</span></button>
+</header>
+<iframe id="app" title="The helpdesk"></iframe>
+<div class="wait" id="wait" hidden role="status"><i></i><p><b>Python is starting in this tab</b><span id="step">Fetching Python</span></p></div>
+<dialog id="about">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <h2>This is the real app, not a recording</h2>
+  <p>The page loads Python, Django and the project's own code into your browser and runs them here, on a SQLite file with made-up tickets. Replies, notes, status changes, ratings and reports all go through the same views, permissions and rules as on a server. Reload the page to start again.</p>
+  <h3>Worth a look</h3>
+  <ul>
+    <li><b>Deadlines that pause.</b> Each priority has a time to reply and a time to fix. The clock stops while support waits for the customer.</li>
+    <li><b>Two sides of one ticket.</b> Write an internal note as Sam, then open the ticket as Maria. The note is not there.</li>
+    <li><b>Saved replies.</b> Pick one under the reply box, change it, send it.</li>
+  </ul>
+  <p class="links"><a href="https://github.com/csjony/django-helpdesk/blob/main/tickets/services.py">The rules (services.py)</a> <a href="https://github.com/csjony/django-helpdesk/tree/main/tickets/tests">The tests</a> <a href="https://github.com/csjony/django-helpdesk/blob/main/demo/worker.mjs">How it runs here</a> <a id="live-link" href="https://helpdesk-demo-eykj.onrender.com/">The hosted server</a></p>
+  <p class="small">The hosted server is on a free plan and can take a minute to wake. A portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering. MIT licensed.</p>
+</dialog>
+<script type="module" src="desk.js"></script>
 </body>
 </html>

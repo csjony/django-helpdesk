@@ -59,7 +59,7 @@
       i = e.key === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length - 1 : i - 1);
       opts.forEach((o, k) => o.setAttribute('aria-selected', k === i ? 'true' : 'false'));
       box.setAttribute('aria-activedescendant', opts[i].id);
-    } else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); location.href = opts[i].querySelector('a').href; }
+    } else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); opts[i].querySelector('a').click(); }
     else if (e.key === 'Escape') close();
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.hs-box')) close(); });

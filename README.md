@@ -4,7 +4,7 @@
 
 **A support desk in Django and MySQL: SLA clocks that pause while waiting on the customer, agent queues, saved replies, help articles and reports.**
 
-<p><a href="https://csjony.github.io/django-helpdesk/"><img alt="Tour: opens now" src="https://img.shields.io/badge/Tour-opens%20now-0f766e?style=for-the-badge"></a>
+<p><a href="https://csjony.github.io/django-helpdesk/"><img alt="Demo: opens now" src="https://img.shields.io/badge/Demo-opens%20now-0f766e?style=for-the-badge"></a>
 <a href="https://helpdesk-demo-eykj.onrender.com/"><img alt="Live app: may take a minute to wake" src="https://img.shields.io/badge/Live%20app-may%20take%20a%20minute%20to%20wake-1e293b?style=for-the-badge"></a></p>
 
 <p><a href="https://github.com/csjony/django-helpdesk/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/csjony/django-helpdesk/actions/workflows/ci.yml/badge.svg"></a>
@@ -21,9 +21,9 @@
 
 > Portfolio project, built with AI-assisted engineering.
 
-![Helpdesk walkthrough: dashboard, queue, a ticket, a new ticket with help articles, rating and reports](docs/walkthrough.gif)
+![Helpdesk walkthrough: the dashboard, a ticket with a saved reply, the same ticket as the customer, a new ticket with help articles, and the reports](docs/walkthrough.gif)
 
-The live app runs on a free server that sleeps when idle, so the first visit can take about a minute; the data is made up and resets when it restarts. The demo site opens instantly: screenshots CI takes of the running app on every push.
+The demo opens at once and is the real app: Python and Django run in your browser on a made-up support desk, so replies, notes and status changes work. Reload to start again.
 
 ## For reviewers
 
@@ -47,13 +47,15 @@ The live app runs on a free server that sleeps when idle, so the first visit can
 
 ## Demo
 
-**[Open the live app](https://helpdesk-demo-eykj.onrender.com/)**: runs on a free server that sleeps when idle, so the first visit can take about a minute. The data is made up and resets when it restarts.
+**[Open the desk](https://csjony.github.io/django-helpdesk/)**: answer Maria's ticket as Sam, then switch to Maria and read it.
 
-**[See it working](https://csjony.github.io/django-helpdesk/)**: screenshots taken by CI from the running app, as a customer and as an agent.
+There is no server behind that page. It loads Python as WebAssembly ([Pyodide](https://pyodide.org)), Django and this repository's code into a worker, and every click and form goes through the same URLs, views, CSRF checks and permissions, on SQLite. The first pages are rendered ahead by [`demo/build.py`](demo/build.py), so the desk shows while Python starts, which takes a few seconds. [A check in CI](.github/scripts/desk.mjs) works a ticket from both sides on a desktop and a phone.
 
-![An agent's dashboard](https://csjony.github.io/django-helpdesk/shots/dashboard.png)
+**[Open the hosted server](https://helpdesk-demo-eykj.onrender.com/)**: the same app on a free server that sleeps when idle, so the first visit can take about a minute.
 
-The public demo runs with `HELPDESK_DEMO=true`: support for Lumen Notes, a made-up note-taking app, with four agents, 28 customers, six weeks of tickets with replies, internal notes and ratings, and today's queue built so that some deadlines have passed and some are close, all around the moment the server starts (on SQLite, on a free server whose disk resets). The sign-in page offers one-click sign-in as Maria, a customer, or Sam and Priya, agents. Without that flag none of this exists.
+[![Sam's dashboard: what is late, what is due and the last two weeks](https://csjony.github.io/django-helpdesk/shots/desk.png)](https://csjony.github.io/django-helpdesk/)
+
+The hosted demo runs with `HELPDESK_DEMO=true`: support for Lumen Notes, a made-up note-taking app, with four agents, 28 customers, six weeks of tickets with replies, internal notes and ratings, and today's queue built so that some deadlines have passed and some are close, all around the moment the server starts (on SQLite, on a free server whose disk resets). The sign-in page offers one-click sign-in as Maria, a customer, or Sam and Priya, agents. Without that flag none of this exists.
 
 ```bash
 docker build -t helpdesk .
@@ -136,4 +138,5 @@ tickets/views.py         server-rendered pages
 tickets/api.py           Django REST framework API
 tickets/tests/           services, views and API tests
 templates/               plain HTML templates
+demo/                    the copy that runs in the browser: build, Python worker, page
 ```

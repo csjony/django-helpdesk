@@ -31,10 +31,10 @@
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button title="Sign out" aria-label="Sign out"><svg class="ni" aria-hidden="true"><use href="#i-log-out"/></svg></button></form>
       </div>
     </aside>
-    <div class="content">
+    <main class="content">
       {% for message in messages %}<p class="msg {{ message.tags }}">{{ message }}</p>{% endfor %}
       {% block content %}{% endblock %}
-    </div>
+    </main>
   </div>
 </body>
 </html>
