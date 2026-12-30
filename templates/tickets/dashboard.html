@@ -1,7 +1,7 @@
 {% extends layout %}{% load helpdesk %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Good to see you, {{ user.first_name|default:user.username }}</h1><p>{{ d.open }} open tickets · {{ d.mine }} with you · first replies take {{ d.first_reply_median|hours }} on average this week</p></div><span class="grow"></span><a class="button primary" href="{% url 'ticket-list' %}?view=attention">Work the urgent ones</a></div>
+<div class="head"><div><h1>Good to see you, {{ user.first_name|default:user.username }}</h1><p>{{ d.open }} open tickets · {{ d.mine }} with you · half of first replies come within {{ d.first_reply_median|hours }} this week</p></div><span class="grow"></span><a class="button primary" href="{% url 'ticket-list' %}?view=attention">Work the urgent ones</a></div>
 <div class="kpis">
   <a class="card kpi" href="{% url 'ticket-list' %}?view=attention"><div class="l">Past their deadline</div><div class="v {% if d.breached %}bad{% endif %}">{{ d.breached }}</div><div class="s">{{ d.soon }} more due within the hour</div></a>
   <a class="card kpi" href="{% url 'ticket-list' %}?view=unassigned"><div class="l">Unassigned</div><div class="v {% if d.unassigned %}warn{% endif %}">{{ d.unassigned }}</div><div class="s">new tickets go to the least busy agent</div></a>
