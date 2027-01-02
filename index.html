@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helpdesk: a support desk in Django</title>
+<meta name="description" content="A support desk for a small software company: deadlines, queues, saved replies, ratings and reports. The real Django app, running in your browser.">
+<meta property="og:title" content="Helpdesk: a support desk in Django">
+<meta property="og:description" content="Answer a customer, leave a note, close a ticket. The real Django app, running in your browser.">
+<meta property="og:image" content="https://csjony.github.io/django-helpdesk/shots/desk.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="py/first.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="desk.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="26" height="26"><h1>Helpdesk</h1></a>
+  <p class="line">A support desk for a small company. <a id="try" href="#">Answer Maria's ticket</a> as Sam, then read it as Maria.</p>
+  <div class="who" role="group" aria-label="See the desk as">
+    <button type="button" data-who="agent" aria-pressed="true">Sam <small>agent</small></button>
+    <button type="button" data-who="lead" aria-pressed="false">Priya <small>agent</small></button>
+    <button type="button" data-who="customer" aria-pressed="false">Maria <small>customer</small></button>
+  </div>
+  <button type="button" id="state" class="state" aria-live="polite"><i></i><span>Starting Python</span></button>
+</header>
+<iframe id="app" title="The helpdesk"></iframe>
+<div class="wait" id="wait" hidden role="status"><i></i><p><b>Python is starting in this tab</b><span id="step">Fetching Python</span></p></div>
+<dialog id="about">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <h2>This is the real app, not a recording</h2>
+  <p>The page loads Python, Django and the project's own code into your browser and runs them here, on a SQLite file with made-up tickets. Replies, notes, status changes, ratings and reports all go through the same views, permissions and rules as on a server. Reload the page to start again.</p>
+  <h3>Worth a look</h3>
+  <ul>
+    <li><b>Deadlines that pause.</b> Each priority has a time to reply and a time to fix. The clock stops while support waits for the customer.</li>
+    <li><b>Two sides of one ticket.</b> Write an internal note as Sam, then open the ticket as Maria. The note is not there.</li>
+    <li><b>Saved replies.</b> Pick one under the reply box, change it, send it.</li>
+  </ul>
+  <p class="links"><a href="https://github.com/csjony/django-helpdesk/blob/main/tickets/services.py">The rules (services.py)</a> <a href="https://github.com/csjony/django-helpdesk/tree/main/tickets/tests">The tests</a> <a href="https://github.com/csjony/django-helpdesk/blob/main/demo/worker.mjs">How it runs here</a> <a id="live-link" href="https://helpdesk-demo-eykj.onrender.com/">The hosted server</a></p>
+  <p class="small">The hosted server is on a free plan and can take a minute to wake. A portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering. MIT licensed.</p>
+</dialog>
+<script type="module" src="desk.js"></script>
+</body>
+</html>
