@@ -87,6 +87,14 @@ def _call(fn, *args, **kwargs):
         raise ValidationError({"detail": e.messages}) from e
 
 
+def _key(request) -> str | None:
+    """A client that retries sends the same Idempotency-Key, and gets the first result back."""
+    key = request.headers.get("Idempotency-Key", "").strip()
+    if len(key) > 64:
+        raise ValidationError({"detail": "Idempotency-Key can have up to 64 characters."})
+    return key or None
+
+
 class TicketViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = TicketSerializer
 
@@ -105,6 +113,7 @@ class TicketViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.L
             priority=d.get("priority", 2),
             category=d.get("category"),
             channel=Ticket.Channel.API,
+            key=_key(self.request),
         )
 
     def partial_update(self, request, pk=None):
@@ -136,6 +145,7 @@ class TicketViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.L
             ticket,
             body=body.validated_data["body"],
             internal=body.validated_data.get("internal", False),
+            key=_key(request),
         )
         return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
 

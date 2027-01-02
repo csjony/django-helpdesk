@@ -29,7 +29,7 @@
 </section>
 {% endfor %}
 {% endif %}
-<script>
+<script nonce="{{ csp_nonce }}">
 // Suggests up to three articles while someone types, from the same search the help centre uses.
 (() => {
   const box = document.getElementById('hs'), list = document.getElementById('hs-list');

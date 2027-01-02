@@ -2,11 +2,12 @@
 
 from django.contrib.auth.models import AbstractBaseUser, User
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
-from django.db.models import Count, Q
+from django.db import IntegrityError, transaction
+from django.db.models import Count, F, Max, Q
 from django.utils import timezone
 
 from .models import Category, Comment, Event, Macro, Ticket
+from .notify import queue
 from .permissions import AGENT_GROUP, is_agent
 
 
@@ -21,11 +22,12 @@ def _log(ticket: Ticket, actor: AbstractBaseUser | None, kind: str, message: str
 
 
 def least_busy_agent(category: Category | None = None) -> User | None:
-    """The agent with the fewest active tickets; ties go to whoever has waited longest for one."""
+    """The agent with the fewest active tickets; ties go to whoever has gone longest without a new one."""
     agents = User.objects.filter(groups__name=AGENT_GROUP, is_active=True).annotate(
-        load=Count("assigned_tickets", filter=Q(assigned_tickets__status__in=Ticket.ACTIVE))
+        load=Count("assigned_tickets", filter=Q(assigned_tickets__status__in=Ticket.ACTIVE)),
+        newest=Max("assigned_tickets__created_at"),
     )
-    return agents.order_by("load", "last_login", "pk").first()
+    return agents.order_by("load", F("newest").asc(nulls_first=True), "pk").first()
 
 
 @transaction.atomic
@@ -38,37 +40,65 @@ def open_ticket(
     category: Category | None = None,
     channel: str = Ticket.Channel.WEB,
     auto_assign: bool = True,
+    key: str | None = None,
 ) -> Ticket:
+    """With a `key`, sending the same ticket twice (a double click, a retry) opens it once."""
+    if key and (before := Ticket.objects.filter(requester=requester, key=key).first()):
+        return before
     # Requesters can't mark their own ticket urgent; agents can raise it after triage.
     if priority == Ticket.Priority.URGENT and not is_agent(requester):
         priority = Ticket.Priority.HIGH
     ticket = Ticket(
-        requester=requester, title=title, description=description, priority=priority, category=category, channel=channel
+        requester=requester,
+        title=title,
+        description=description,
+        priority=priority,
+        category=category,
+        channel=channel,
+        key=key,
     )
     ticket.set_service_level()
-    ticket.save()
+    try:
+        with transaction.atomic():
+            ticket.save()
+    except IntegrityError:
+        if not key:
+            raise
+        return Ticket.objects.get(requester=requester, key=key)  # its twin got there first
     _log(ticket, requester, "opened", f"{_name(requester)} opened the ticket")
     if auto_assign and (agent := least_busy_agent(category)) is not None:
         ticket.assignee = agent
         ticket.save(update_fields=["assignee"])
         _log(ticket, None, "assigned", f"Assigned to {_name(agent)}, who had the fewest open tickets")
+        queue(ticket, agent, requester, f"A new ticket from {_name(requester)} is yours.", description)
+    queue(ticket, requester, None, "Thanks, we have your message and will reply here.", "")
     return ticket
 
 
 @transaction.atomic
 def add_comment(
-    user: AbstractBaseUser, ticket: Ticket, *, body: str, internal: bool = False, set_status: str | None = None
+    user: AbstractBaseUser,
+    ticket: Ticket,
+    *,
+    body: str,
+    internal: bool = False,
+    set_status: str | None = None,
+    key: str | None = None,
 ) -> Comment:
     ticket = Ticket.objects.select_for_update().get(pk=ticket.pk)
-    agent = is_agent(user)
+    # Agents can ask for help too: on their own ticket they are the requester, not the answer.
+    agent = is_agent(user) and ticket.requester_id != user.pk
     if not agent and ticket.requester_id != user.pk:
         raise PermissionDenied
     if internal and not agent:
         raise PermissionDenied("Only agents can add internal notes.")
     if ticket.status == Ticket.Status.CLOSED:
         raise ValidationError("This ticket is closed. Please open a new one.")
+    # The ticket is locked, so a second click waits here and then finds the first one's reply.
+    if key and (before := Comment.objects.filter(author=user, key=key).first()):
+        return before
     now = timezone.now()
-    comment = Comment.objects.create(ticket=ticket, author=user, body=body, internal=internal, created_at=now)
+    comment = Comment.objects.create(ticket=ticket, author=user, body=body, internal=internal, created_at=now, key=key)
     fields = ["updated_at"]
     if agent and not internal and ticket.first_response_at is None:
         ticket.first_response_at = now
@@ -76,11 +106,11 @@ def add_comment(
     # A reply from the requester brings a waiting or resolved ticket back to the agents.
     if not agent and ticket.status in (Ticket.Status.WAITING, Ticket.Status.RESOLVED):
         ticket.move_to(Ticket.Status.OPEN, now)
-        fields += ["status", "resolved_at", "paused_since", "resolution_due", "first_response_due"]
+        fields += ["status", "resolved_at", "paused_since", "paused_total", "resolution_due", "first_response_due"]
         _log(ticket, user, "reopened", f"{_name(user)} replied, so the ticket is open again", now)
     elif agent and set_status and set_status != ticket.status:
         ticket.move_to(set_status, now)
-        fields += ["status", "resolved_at", "paused_since", "resolution_due", "first_response_due"]
+        fields += ["status", "resolved_at", "paused_since", "paused_total", "resolution_due", "first_response_due"]
         _log(ticket, user, "status", f"{_name(user)} set the status to {ticket.get_status_display().lower()}", now)
     if agent and not internal and ticket.status == Ticket.Status.OPEN and set_status is None:
         # Answering an open ticket means someone is on it.
@@ -91,6 +121,12 @@ def add_comment(
         fields.append("assignee")
         _log(ticket, user, "assigned", f"{_name(user)} took the ticket", now)
     ticket.save(update_fields=list(dict.fromkeys(fields)))
+    if internal:
+        queue(ticket, ticket.assignee, user, f"{_name(user)} added an internal note.", body)
+    elif agent:
+        queue(ticket, ticket.requester, user, f"{_name(user)} replied to your ticket.", body)
+    else:
+        queue(ticket, ticket.assignee, user, f"{_name(user)} wrote back.", body)
     return comment
 
 
@@ -105,12 +141,19 @@ def update_ticket(
     unassign: bool = False,
     category: Category | None = None,
     clear_category: bool = False,
+    expected: dict | None = None,
 ) -> Ticket:
+    """`expected` is what the caller saw in the fields they are changing. If someone else has changed
+    one of those since, nothing is saved, rather than quietly undoing the other person's work."""
     if not is_agent(user):
         raise PermissionDenied("Only agents can change a ticket.")
     ticket = Ticket.objects.select_for_update().get(pk=ticket.pk)
-    if assignee is not None and not is_agent(assignee):
+    if assignee is not None and not (assignee.is_active and is_agent(assignee)):
         raise ValidationError("Tickets can only be assigned to agents.")
+    for field, seen in (expected or {}).items():
+        if getattr(ticket, field) != seen:
+            now_is = getattr(ticket, f"get_{field}_display", lambda f=field: str(getattr(ticket, f) or "nothing"))()
+            raise ValidationError(f"Someone else just changed the {field} to {now_is}. Check it, then save again.")
     now = timezone.now()
     who = _name(user)
     if unassign and ticket.assignee_id is not None:
@@ -119,14 +162,12 @@ def update_ticket(
     elif assignee is not None and assignee.pk != ticket.assignee_id:
         ticket.assignee = assignee
         _log(ticket, user, "assigned", f"{who} assigned it to {_name(assignee)}", now)
+        queue(ticket, assignee, user, f"{who} assigned a ticket to you.", ticket.description)
     if priority is not None and priority != ticket.priority:
         old = ticket.get_priority_display().lower()
         ticket.priority = priority
         # A new priority means new targets, still counted from when the ticket was opened.
-        paused = ticket.paused_since
         ticket.set_service_level()
-        if paused:
-            ticket.paused_since = paused
         _log(
             ticket,
             user,

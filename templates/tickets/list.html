@@ -4,7 +4,7 @@
 <div class="head"><div><h1>{{ title }}</h1><p>{{ tickets|length }} ticket{{ tickets|length|pluralize }}{% if q %} matching “{{ q }}”{% endif %}{% if is_agent and view != 'solved' and view != 'all' %} · soonest deadline first{% endif %}</p></div><span class="grow"></span>
   <form class="filters" method="get">{% if is_agent %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
     <input type="search" name="q" value="{{ q }}" placeholder="Search tickets, people or #number" aria-label="Search">
-    <select name="category" aria-label="Topic" onchange="this.form.submit()"><option value="">All topics</option>{% for c in categories %}<option value="{{ c.pk }}" {% if category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+    <select name="category" aria-label="Topic" data-submit><option value="">All topics</option>{% for c in categories %}<option value="{{ c.pk }}" {% if category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
   </form>
   {% if not is_agent %}<a class="button primary" href="{% url 'ticket-create' %}">New ticket</a>{% endif %}
 </div>
@@ -28,4 +28,7 @@
     </tbody>
   </table>
 </div>
+<script nonce="{{ csp_nonce }}">
+document.querySelectorAll('[data-submit]').forEach((el) => el.addEventListener('change', () => el.form.submit()));
+</script>
 {% endblock %}

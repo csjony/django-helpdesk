@@ -38,13 +38,14 @@
 
     {% if ticket.status != "closed" %}
     <form class="card composer" id="composer" method="post" action="{% url 'ticket-comment' ticket.pk %}">{% csrf_token %}
+      <input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="seen" value="{{ seen }}">
       {% if is_agent %}
       <div class="row"><div class="seg" role="group" aria-label="Kind of message"><button type="button" class="on" data-mode="reply">Reply to {{ ticket.requester.first_name|default:"requester" }}</button><button type="button" data-mode="note">Internal note</button></div><span class="grow"></span>
         {% if macros %}<select id="macro" aria-label="Saved reply"><option value="">Saved replies…</option>{% for m in macros %}<option value="{{ m.pk }}" data-body="{{ m.body }}" data-status="{{ m.set_status }}">{{ m.title }}</option>{% endfor %}</select>{% endif %}
       </div>
-      <input type="checkbox" name="internal" id="internal" hidden>
+      <input type="checkbox" name="internal" id="internal" hidden{% if draft.internal %} checked{% endif %}>
       {% endif %}
-      <textarea name="body" id="body" required placeholder="{% if is_agent %}Write a reply…{% else %}Add more detail or reply to support…{% endif %}"></textarea>
+      <textarea name="body" id="body" required placeholder="{% if is_agent %}Write a reply…{% else %}Add more detail or reply to support…{% endif %}">{{ draft.body }}</textarea>
       <div class="row">
         {% if is_agent %}<label for="set_status" style="margin:0;font-weight:500" class="muted">and set the status to</label><select name="set_status" id="set_status" style="width:auto"><option value="">keep it</option><option value="in_progress">In progress</option><option value="waiting">Waiting on requester</option><option value="resolved">Resolved</option></select>{% endif %}
         <span class="grow"></span><button class="primary" id="send">{% if is_agent %}Send reply{% else %}Send{% endif %}</button>
@@ -76,7 +77,7 @@
   {% endif %}
 </div>
 {% if is_agent and ticket.status != "closed" %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (() => {
   const form = document.getElementById('composer');
   const internal = document.getElementById('internal');
@@ -98,6 +99,8 @@
     if (o.dataset.status) document.getElementById('set_status').value = o.dataset.status;
     body.focus();
   });
+  if (internal.checked) form.querySelector('[data-mode="note"]').click();
+  document.getElementById('set_status').value = '{{ draft.set_status|default:""|escapejs }}';
 })();
 </script>
 {% endif %}

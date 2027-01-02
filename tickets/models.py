@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -74,6 +75,11 @@ class Ticket(models.Model):
     first_response_due = models.DateTimeField(null=True, blank=True)
     resolution_due = models.DateTimeField(null=True, blank=True)
     paused_since = models.DateTimeField(null=True, blank=True)
+    # How long the clock has stood still in all, so a new priority doesn't forget it.
+    paused_total = models.DurationField(default=timedelta)
+
+    # Chosen by whoever sends the form or the API call: the same key again is the same ticket.
+    key = models.CharField(max_length=64, null=True, blank=True, editable=False)  # noqa: DJ001 (null: no key)
 
     # The requester's rating once it's resolved: 1 (bad) to 5 (great).
     rating = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -83,6 +89,7 @@ class Ticket(models.Model):
     class Meta:
         ordering = ["-priority", "created_at"]
         indexes = [models.Index(fields=["assignee", "status"]), models.Index(fields=["status", "resolution_due"])]
+        constraints = [models.UniqueConstraint(fields=["requester", "key"], name="uq_ticket_requester_key")]
 
     def __str__(self) -> str:
         return f"#{self.pk} {self.title}"
@@ -105,16 +112,17 @@ class Ticket(models.Model):
         now = now or timezone.now()
         if status == self.status:
             return
-        # Waiting on the requester stops the clock; coming back moves the due times on.
-        if status == self.Status.WAITING:
-            self.paused_since = now
-        elif self.status == self.Status.WAITING and self.paused_since:
-            paused = now - self.paused_since
+        # The clock runs only while the ticket is with support. Waiting on the requester stops it,
+        # and so does being solved: someone who writes back a week later hasn't made it a week late.
+        stopped = self.paused_since or self.resolved_at
+        if stopped and (self.status == self.Status.WAITING or status in self.ACTIVE):
+            paused = now - stopped
+            self.paused_total += paused
             if self.resolution_due:
                 self.resolution_due += paused
             if self.first_response_due and not self.first_response_at:
                 self.first_response_due += paused
-            self.paused_since = None
+        self.paused_since = now if status == self.Status.WAITING else None
         if status == self.Status.RESOLVED:
             self.resolved_at = now
         elif status in self.ACTIVE:
@@ -122,10 +130,20 @@ class Ticket(models.Model):
         self.status = status
 
     def set_service_level(self) -> None:
-        """Due times from the priority, counted from when the ticket was opened."""
+        """Due times from the priority, counted from when the ticket was opened, plus the time the
+        clock stood still. A first reply that was already given keeps the target it was given under."""
         first, resolve = self.SLA_HOURS[self.Priority(self.priority)]
-        self.first_response_due = self.created_at + timedelta(hours=first)
-        self.resolution_due = self.created_at + timedelta(hours=resolve)
+        if not self.first_response_at:
+            self.first_response_due = self.created_at + timedelta(hours=first) + self.paused_total
+        self.resolution_due = self.created_at + timedelta(hours=resolve) + self.paused_total
+
+    @classmethod
+    def due_before(cls, at) -> Q:
+        """Active tickets whose next deadline falls before `at`: sla_state() as a database filter."""
+        running = Q(status__in=[cls.Status.OPEN, cls.Status.IN_PROGRESS])
+        reply = Q(first_response_at__isnull=True, first_response_due__lte=at)
+        fix = Q(resolution_due__lte=at) & (Q(first_response_at__isnull=False) | Q(first_response_due__isnull=True))
+        return running & (reply | fix)
 
     # ---- service level as people read it ----
     def _due(self, now=None) -> tuple[str, object] | None:
@@ -176,9 +194,11 @@ class Comment(models.Model):
     # Internal notes are for agents only and never shown to the requester.
     internal = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
+    key = models.CharField(max_length=64, null=True, blank=True, editable=False)  # noqa: DJ001 (null: no key)
 
     class Meta:
         ordering = ["created_at"]
+        constraints = [models.UniqueConstraint(fields=["author", "key"], name="uq_comment_author_key")]
 
     def __str__(self) -> str:
         return f"Comment on #{self.ticket_id} by {self.author}"
@@ -235,3 +255,39 @@ class Article(models.Model):
 
     def get_absolute_url(self) -> str:
         return reverse("article", args=[self.slug])
+
+
+class Notification(models.Model):
+    """An e-mail that is due. Written in the same transaction as the change it tells about, and sent
+    afterwards by `manage.py send_notifications`, so a mail server that is down loses nothing and
+    never holds up a reply."""
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="notifications")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    subject = models.CharField(max_length=250)
+    body = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    # Null once it is sent or given up on.
+    next_try_at = models.DateTimeField(default=timezone.now, null=True, blank=True, db_index=True)
+    last_error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.subject} to {self.recipient}"
+
+
+class SignInFailure(models.Model):
+    """Recent wrong passwords per user name, so guessing can be slowed down."""
+
+    name_hash = models.CharField(max_length=64)
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["name_hash", "at"])]
+
+    def __str__(self) -> str:
+        return f"{self.name_hash[:8]} at {self.at}"

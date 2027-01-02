@@ -32,6 +32,9 @@ class CommentForm(forms.Form):
 
 
 class TicketUpdateForm(forms.Form):
+    """Each field also carries what it was when the page was opened (show_hidden_initial), so the view
+    can tell what this person changed from what was already there."""
+
     status = forms.ChoiceField(choices=Ticket.Status.choices)
     priority = forms.TypedChoiceField(choices=Ticket.Priority.choices, coerce=int)
     category = forms.ModelChoiceField(queryset=Category.objects.none(), required=False, empty_label="None")
@@ -41,9 +44,19 @@ class TicketUpdateForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.all()
         self.fields["assignee"].queryset = (
-            get_user_model().objects.filter(groups__name=AGENT_GROUP).order_by("first_name", "username")
+            get_user_model().objects.filter(groups__name=AGENT_GROUP, is_active=True).order_by("first_name", "username")
         )
         self.fields["assignee"].label_from_instance = lambda u: u.get_full_name() or u.username
+        for field in self.fields.values():
+            field.show_hidden_initial = True
+
+    def seen(self, name: str):
+        """The field's value when the page was opened."""
+        raw = self.data.get(self.add_initial_prefix(name), "")
+        try:
+            return self.fields[name].clean(raw)
+        except forms.ValidationError:
+            return None
 
 
 class RatingForm(forms.Form):

@@ -2,8 +2,9 @@ FROM python:3.13-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config default-libmysqlclient-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY requirements.txt .
-RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
+# Exact versions with their hashes, so a build next year installs the same code.
+COPY requirements.lock .
+RUN pip wheel --no-cache-dir --require-hashes --wheel-dir /wheels -r requirements.lock
 
 FROM python:3.13-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libmariadb3 \

@@ -64,10 +64,19 @@ def test_forms_accept_posts_with_the_csrf_token(alice):
     assert Ticket.objects.count() == 1
 
 
+def fields(client, ticket) -> dict:
+    """What the ticket's form on the page would send, as a browser does."""
+    form = client.get(reverse("ticket-detail", args=[ticket.pk])).context["update_form"]
+    data = {f.html_name: f.value() for f in form} | {f.html_initial_name: f.value() for f in form}
+    return {k: "" if v is None else getattr(v, "pk", v) for k, v in data.items()}
+
+
 def test_agent_updates_ticket_through_the_form(alice, agent):
     t = services.open_ticket(alice, title="Monitor", description="flickers", priority=2)
     c = login(agent, "pw-agent-123")
-    c.post(reverse("ticket-update", args=[t.pk]), {"status": "in_progress", "priority": 3, "assignee": agent.pk})
+    form = fields(c, t)
+    assert form["initial-status"] == form["status"] == "open"
+    c.post(reverse("ticket-update", args=[t.pk]), {**form, "status": "in_progress", "priority": 3})
     t.refresh_from_db()
     assert (t.status, t.priority, t.assignee) == ("in_progress", 3, agent)
 

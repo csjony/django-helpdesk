@@ -13,12 +13,34 @@ services:
 
   web:
     build: .
-    ports: ["8000:8000"]
-    environment:
+    ports: ["127.0.0.1:8000:8000"]
+    environment: &app
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
       DJANGO_SSL_REDIRECT: "false"
       DB_HOST: db
+      EMAIL_HOST: mailbox
+      EMAIL_PORT: "1025"
+      EMAIL_USE_TLS: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
+      interval: 3s
+      retries: 30
     depends_on:
       db:
         condition: service_healthy
+
+  # Sends the e-mails that replies and assignments put in the database.
+  mailer:
+    build: .
+    command: ["python", "manage.py", "send_notifications", "--loop"]
+    environment: *app
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # Catches every e-mail for a look at http://localhost:8025; nothing leaves this computer.
+  mailbox:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:8025:8025"]

@@ -32,7 +32,8 @@ jobs:
           node-version: 22
       - name: Build the copy that runs in the browser
         run: |
-          pip install "Django>=6.1,<6.2" "djangorestframework>=3.18,<3.19" tzdata
+          # The locked versions, without the MySQL driver, which needs a compiler and isn't used here.
+          pip install $(grep -oE '^(django|djangorestframework|asgiref|sqlparse)==[^ ]+' requirements.lock) tzdata
           python demo/build.py site
           cp demo/index.html demo/desk.css demo/desk.js demo/worker.mjs demo/icon.svg site/
           cp -r static/fonts site/fonts

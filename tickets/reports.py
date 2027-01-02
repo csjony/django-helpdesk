@@ -20,13 +20,10 @@ def queue_counts(user: User) -> dict[str, int]:
     """How many tickets sit in each of the agent's queues, for the sidebar."""
     active = Ticket.objects.filter(status__in=Ticket.ACTIVE)
     now = timezone.now()
-    breaching = [
-        t for t in active.exclude(status=Ticket.Status.WAITING) if (s := t.sla_state(now)) and s["state"] != "ok"
-    ]
     return {
         "mine": active.filter(assignee=user).exclude(status=Ticket.Status.WAITING).count(),
         "unassigned": active.filter(assignee__isnull=True).count(),
-        "attention": len(breaching),
+        "attention": Ticket.objects.filter(Ticket.due_before(now + timedelta(hours=1))).count(),
         "waiting": active.filter(status=Ticket.Status.WAITING).count(),
         "open": active.count(),
     }

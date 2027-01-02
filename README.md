@@ -32,6 +32,8 @@ The demo opens at once and is the real app: Python and Django run in your browse
 - Business rules in a service layer, not in views: SLA deadlines per priority, a clock that stops while support waits on the customer, and least-busy assignment.
 - Permissions in one module: customers only ever see their own tickets, and internal notes never reach them, in the site and the API alike.
 - Server-rendered Django pages and a DRF API sharing the same rules.
+- Two agents on one ticket: saving one field never undoes a colleague's change, a second answer waits until the first was read, and a double click sends once.
+- E-mails written in the same transaction as the change and sent by a separate process, so a mail server that is down loses nothing.
 - Tests for services, views, permissions and the API.
 
 **Code worth reading**
@@ -39,7 +41,9 @@ The demo opens at once and is the real app: Python and Django run in your browse
 | File | Why |
 | --- | --- |
 | [`tickets/services.py`](tickets/services.py) | Opening, replying, updating and rating tickets, with the audit trail |
-| [`tickets/models.py`](tickets/models.py#L141) | SLA state: deadlines per priority and the paused clock |
+| [`tickets/models.py`](tickets/models.py) | SLA state: deadlines per priority and the paused clock |
+| [`tickets/notify.py`](tickets/notify.py) | The e-mail outbox: claiming, sending, retrying |
+| [`tickets/tests/test_together.py`](tickets/tests/test_together.py) | Two agents, double clicks, retries, the clock and a mail server that is down |
 | [`tickets/permissions.py`](tickets/permissions.py) | Who can see which tickets and comments |
 | [`tickets/api.py`](tickets/api.py) | The REST API on the same rules |
 | [`tickets/reports.py`](tickets/reports.py) | Team reports computed with the ORM |
@@ -65,18 +69,22 @@ docker run -p 8000:8000 -e HELPDESK_DEMO=true -e DB_ENGINE=sqlite -e DJANGO_SSL_
 
 ## What it shows
 
-- **Service levels.** Each priority has a first-reply and a resolution target (urgent: 1 hour and 8 hours; low: 24 hours and 5 days). Deadlines show on every ticket as "Reply due in 35m" or "Fix overdue 2h", queues sort by them, and the dashboard counts what is late. Moving a ticket to *waiting on requester* stops the clock; when the customer replies, the deadlines move on by however long they took. Only a public reply from an agent counts as the first response.
+- **Service levels.** Each priority has a first-reply and a resolution target (urgent: 1 hour and 8 hours; low: 24 hours and 5 days). Deadlines show on every ticket as "Reply due in 35m" or "Fix overdue 2h", queues sort by them, and the dashboard counts what is late. Moving a ticket to *waiting on requester* stops the clock; when the customer replies, the deadlines move on by however long they took. Being solved stops the clock too, so a customer who writes back a week later hasn't made the ticket a week late, and a new priority keeps the time already spent waiting. Only a public reply from an agent counts as the first response.
 - **Queues for agents.** My tickets, needs attention (late or due within the hour), unassigned, waiting on requester, all open and solved, with search and topic filters. New tickets go to the agent with the fewest open tickets.
 - **Saved replies.** Agents pick a saved reply, see it in the reply box with the customer's name filled in and the status it sets, edit it and send.
 - **Ratings.** Once a ticket is resolved, the customer rates the answer from 1 to 5 stars with an optional comment, once.
 - **Help centre.** Articles by topic, searchable, with "was this helpful". While a customer types a new ticket, matching articles appear beside the form.
+- **E-mail.** Customers hear that their ticket arrived and when someone replies; agents hear about new tickets, assignments, notes and customers who wrote back. Nobody is told about their own doing, and internal notes never go to a customer. Messages wait in the database until `manage.py send_notifications --loop` sends them, with retries over two days; a crash can send one twice, with the same Message-ID, but never lose one. Replying by e-mail isn't built: replies go through the site.
 - **Reports.** First reply against target by priority, share of tickets answered and solved on time, ratings with recent comments, each agent's load, speed and ratings, and tickets by topic and channel, for 7, 30 or 90 days.
 - **A timeline per ticket.** Every assignment, status and priority change is recorded in plain words beside the conversation, for agents.
 
 - **Roles.** Requesters see only their own tickets. Agents (the `agents` group) see everything, assign, change status and priority, and add internal notes that requesters never see. Someone else's ticket answers 404, so ticket numbers don't reveal what exists.
 - **A status workflow.** Open, in progress, waiting on requester, resolved, closed, with allowed moves defined in one place. Closed is final; a reply from the requester reopens a resolved or waiting ticket.
-- **One service layer.** `tickets/services.py` holds every change, with row locks (`select_for_update`) so two agents updating the same ticket don't trample each other. The HTML views and the API both call it.
+- **One service layer.** `tickets/services.py` holds every change, with row locks (`select_for_update`). The ticket form sends what it showed along with what changed, so only the changed fields are saved, and if a colleague changed the same one in the meantime nothing is saved and the page says so. The HTML views and the API both call it.
 - **CSRF protection, tested.** Every form carries Django's CSRF token, and the API uses session auth, which enforces CSRF on writes. Tests send posts without a token and check they're refused.
+- **Safe to repeat.** Every form carries a one-time key, and the API takes an `Idempotency-Key` header: a double click or a retry gets the first result back.
+- **Sign-in.** After 10 wrong passwords in 15 minutes, sign-in for that name pauses, in the site and the admin. The count is in the database, so every server process shares it. The price of counting per name is that someone can pause another person's sign-in on purpose.
+- **Content-Security-Policy.** Scripts run only with the page's own nonce, so text a customer sends can't become code in an agent's browser.
 - **Production settings.** Configuration from environment variables, secure and HttpOnly cookies, HSTS, HTTPS redirect behind a proxy, `X-Frame-Options: DENY`, and `manage.py check --deploy` run in CI.
 - **MySQL and SQLite.** MySQL 8.4 with utf8mb4 and strict mode in production; SQLite for a quick local run. CI runs the tests on both.
 - **Tooling.** pytest with pytest-django, Ruff for lint and format, a Docker image served by Gunicorn, and Compose for MySQL plus the app.
@@ -101,6 +109,8 @@ With MySQL in Docker:
 DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))') docker compose up --build
 ```
 
+That also starts the mail sender and a local mailbox that catches every e-mail: http://localhost:8025.
+
 Settings are in `.env.example`. To make someone an agent, add them to the `agents` group in `/admin/`.
 
 ## Tests
@@ -112,7 +122,7 @@ ruff check . && ruff format --check .
 
 ## API
 
-Session-authenticated, under `/api/`:
+Session-authenticated, under `/api/`. `POST` takes an optional `Idempotency-Key` header.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
@@ -132,6 +142,8 @@ config/                  settings from the environment, URLs
 tickets/models.py        tickets, comments, events, saved replies, articles, the status workflow and service levels
 tickets/permissions.py   who sees what
 tickets/services.py      every change, with locking and a timeline entry
+tickets/notify.py        e-mails: who hears about what, and sending them
+tickets/auth.py          pausing sign-in after wrong passwords
 tickets/reports.py       dashboard and report numbers
 tickets/help.py          matching help articles to what someone writes
 tickets/views.py         server-rendered pages

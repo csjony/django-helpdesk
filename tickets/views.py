@@ -1,3 +1,4 @@
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
@@ -31,6 +32,11 @@ QUEUES = {
 def _agent_only(request) -> None:
     if not is_agent(request.user):
         raise Http404
+
+
+def _number(text: str) -> int | None:
+    """A whole number from a URL, or None. isdigit() alone also accepts "²", and 30 digits don't fit a key."""
+    return int(text) if text.isascii() and text.isdigit() and len(text) < 16 else None
 
 
 def _context(request, **extra) -> dict:
@@ -84,12 +90,7 @@ def ticket_list(request):
         elif view == "unassigned":
             tickets = active.filter(assignee__isnull=True)
         elif view == "attention":
-            ids = [
-                t.pk
-                for t in active.exclude(status=Ticket.Status.WAITING)
-                if (s := t.sla_state(now)) and s["state"] != "ok"
-            ]
-            tickets = active.filter(pk__in=ids)
+            tickets = tickets.filter(Ticket.due_before(now + timedelta(hours=1)))
         elif view == "waiting":
             tickets = active.filter(status=Ticket.Status.WAITING)
         elif view == "open":
@@ -103,10 +104,10 @@ def ticket_list(request):
             | Q(description__icontains=q)
             | Q(requester__first_name__icontains=q)
             | Q(requester__last_name__icontains=q)
-            | (Q(pk=int(q.lstrip("#"))) if q.lstrip("#").isdigit() else Q())
+            | (Q(pk=number) if (number := _number(q.lstrip("#"))) else Q())
         )
-    if (cat := request.GET.get("category")) and cat.isdigit():
-        tickets = tickets.filter(category_id=int(cat))
+    if cat := _number(request.GET.get("category", "")):
+        tickets = tickets.filter(category_id=cat)
     rows = list(tickets[:200])
     if agent and view in ("mine", "unassigned", "attention", "open"):
         # Most urgent deadline first, then priority.
@@ -132,20 +133,32 @@ def ticket_list(request):
 def ticket_create(request):
     form = TicketForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        ticket = services.open_ticket(request.user, **form.cleaned_data)
+        ticket = services.open_ticket(request.user, **form.cleaned_data, key=request.POST.get("key", "")[:64] or None)
         messages.success(request, f"Thanks. Ticket #{ticket.pk} is open, and we'll reply here.")
         return redirect(ticket)
-    return render(request, "tickets/create.html", _context(request, form=form, page="new"))
+    return render(
+        request,
+        "tickets/create.html",
+        _context(request, form=form, page="new", key=request.POST.get("key", "")[:64] or uuid.uuid4()),
+    )
 
 
 @login_required
 def ticket_detail(request, pk: int):
     # get_object_or_404 on the visible set: someone else's ticket is a 404, not a 403,
     # so ticket numbers don't reveal what exists.
-    ticket = get_object_or_404(visible_tickets(request.user).select_related("category"), pk=pk)
+    return _detail(request, get_object_or_404(visible_tickets(request.user).select_related("category"), pk=pk))
+
+
+def _latest_reply(comments) -> int:
+    return max((c.pk for c in comments if not c.internal), default=0)
+
+
+def _detail(request, ticket: Ticket, draft: dict | None = None):
     agent = is_agent(request.user)
-    timeline = [{"kind": "comment", "at": c.created_at, "c": c} for c in visible_comments(request.user, ticket)]
-    ctx = {"ticket": ticket, "comment_form": CommentForm(), "page": "list"}
+    comments = list(visible_comments(request.user, ticket))
+    timeline = [{"kind": "comment", "at": c.created_at, "c": c} for c in comments]
+    ctx = {"ticket": ticket, "page": "list", "key": uuid.uuid4(), "draft": draft or {}, "seen": _latest_reply(comments)}
     if agent:
         timeline += [{"kind": "event", "at": e.created_at, "e": e} for e in ticket.events.exclude(kind="opened")]
         ctx["update_form"] = TicketUpdateForm(
@@ -177,23 +190,36 @@ def ticket_detail(request, pk: int):
 @login_required
 @require_POST
 def ticket_comment(request, pk: int):
-    ticket = get_object_or_404(visible_tickets(request.user), pk=pk)
+    ticket = get_object_or_404(visible_tickets(request.user).select_related("category"), pk=pk)
     form = CommentForm(request.POST)
-    if form.is_valid():
-        data = form.cleaned_data
-        try:
-            services.add_comment(
-                request.user,
-                ticket,
-                body=data["body"],
-                internal=data["internal"] and is_agent(request.user),
-                set_status=(data["set_status"] or None) if is_agent(request.user) else None,
-            )
-            messages.success(request, "Note added." if data["internal"] else "Reply sent.")
-        except ValidationError as e:
-            messages.error(request, e.messages[0])
-    else:
-        messages.error(request, "Please write a message.")
+    agent = is_agent(request.user)
+    draft = {k: request.POST.get(k, "") for k in ("body", "internal", "set_status")}
+    if not form.is_valid():
+        messages.error(request, next(iter(form.errors.values()))[0] if draft["body"] else "Please write a message.")
+        return _detail(request, ticket, draft)
+    data = form.cleaned_data
+    internal = data["internal"] and agent
+    # Two agents answering the same customer: whoever sends second sees the first answer before
+    # theirs goes out. What they wrote stays in the box, and sending again sends it.
+    newest = ticket.comments.filter(internal=False).exclude(author=request.user).order_by("-pk").first()
+    seen = _number(request.POST.get("seen", ""))
+    if agent and not internal and seen is not None and newest and newest.pk > seen:
+        who = newest.author.get_full_name() or newest.author.get_username()
+        messages.error(request, f"{who} replied while you were writing. Yours isn't sent yet: read it, then send.")
+        return _detail(request, ticket, draft)
+    try:
+        services.add_comment(
+            request.user,
+            ticket,
+            body=data["body"],
+            internal=internal,
+            set_status=(data["set_status"] or None) if agent else None,
+            key=request.POST.get("key", "")[:64] or None,
+        )
+        messages.success(request, "Note added." if internal else "Reply sent.")
+    except ValidationError as e:
+        messages.error(request, e.messages[0])
+        return _detail(request, ticket, draft)
     return redirect(ticket)
 
 
@@ -203,17 +229,17 @@ def ticket_update(request, pk: int):
     ticket = get_object_or_404(visible_tickets(request.user), pk=pk)
     form = TicketUpdateForm(request.POST)
     if form.is_valid():
-        data = form.cleaned_data
+        # Only what this person changed is saved. The form carries every field, so saving all of
+        # them would put back whatever a colleague changed after this page was opened.
+        data = {name: form.cleaned_data[name] for name in form.changed_data}
         try:
             services.update_ticket(
                 request.user,
                 ticket,
-                status=data["status"],
-                priority=data["priority"],
-                assignee=data["assignee"],
-                unassign=data["assignee"] is None,
-                category=data["category"],
-                clear_category=data["category"] is None,
+                **data,
+                unassign="assignee" in data and data["assignee"] is None,
+                clear_category="category" in data and data["category"] is None,
+                expected={name: form.seen(name) for name in data},
             )
             messages.success(request, "Ticket updated.")
         except ValidationError as e:
@@ -258,7 +284,7 @@ def ticket_rate(request, pk: int):
 @login_required
 def report_view(request):
     _agent_only(request)
-    days = int(request.GET.get("days", 30)) if request.GET.get("days", "30").isdigit() else 30
+    days = _number(request.GET.get("days", "30"))
     days = days if days in (7, 30, 90) else 30
     return render(request, "tickets/reports.html", _context(request, r=reports.report(days), page="reports"))
 
@@ -313,5 +339,5 @@ def demo_sign_in(request, who: str):
     if not settings.HELPDESK_DEMO or who not in demo.DEMO_USERS:
         raise Http404
     user = get_object_or_404(User, username=demo.DEMO_USERS[who]["username"])
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    login(request, user)
     return redirect("home")
